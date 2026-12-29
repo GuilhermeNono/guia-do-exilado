@@ -56,6 +56,13 @@ assert.deepEqual(sanitizeStoredConfig({ discord: { presence: 'yes' } }).discord,
 assert.deepEqual(sanitizeConfig({ discord: { presence: true, extra: 1 } }, {}).discord, { presence: true });
 assert.deepEqual(sanitizeConfig({ discord: null }, {}).discord, { presence: false });
 
+// --- the application ID -------------------------------------------------------------------------
+
+const { readAppId } = require('../main/src/discord/discord-app.cjs');
+assert.equal(readAppId(() => ({ id: '123456789012345678' })), '123456789012345678');
+assert.equal(readAppId(() => ({ id: 'abc' })), '');
+assert.equal(readAppId(() => require('./missing.json')), '', 'sem o arquivo, a opção fica indisponível');
+
 // --- when it is sent ----------------------------------------------------------------------------
 
 {

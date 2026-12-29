@@ -20,14 +20,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Repository variable DISCORD_APP_ID; without it the build has the Discord option unavailable.
-      - run: node -e "require('fs').writeFileSync('main/src/discord/app-id.local.json', JSON.stringify({ id: process.env.DISCORD_APP_ID || '' }))"
-        env:
-          DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID }}
       - run: npm run check:ipc
       - run: npm run test:security
       - run: npm run build
-      - run: npx electron-builder --win --publish never
+      # Repository variable GDE_DISCORD_APP_ID; without it the Discord option is unavailable in the build.
+      - run: node scripts/electron-builder.mjs --win --publish never
+        env:
+          GDE_DISCORD_APP_ID: ${{ vars.GDE_DISCORD_APP_ID }}
       - uses: actions/upload-artifact@v4
         with:
           name: guia-do-exilado

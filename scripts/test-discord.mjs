@@ -59,9 +59,11 @@ assert.deepEqual(sanitizeConfig({ discord: null }, {}).discord, { presence: fals
 // --- the application ID -------------------------------------------------------------------------
 
 const { readAppId } = require('../main/src/discord/discord-app.cjs');
-assert.equal(readAppId(() => ({ id: '123456789012345678' })), '123456789012345678');
-assert.equal(readAppId(() => ({ id: 'abc' })), '');
-assert.equal(readAppId(() => require('./missing.json')), '', 'sem o arquivo, a opção fica indisponível');
+const ID = '123456789012345678';
+assert.equal(readAppId({ GDE_DISCORD_APP_ID: ID }, {}), ID);
+assert.equal(readAppId({}, { discordAppId: ID }), ID, 'instalador: o ID gravado na montagem');
+assert.equal(readAppId({ GDE_DISCORD_APP_ID: 'abc' }, {}), '');
+assert.equal(readAppId({}, {}), '', 'sem a variável, a opção fica indisponível');
 
 // --- when it is sent ----------------------------------------------------------------------------
 

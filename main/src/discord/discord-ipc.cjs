@@ -1,5 +1,5 @@
 'use strict';
-const { app, ipcMain } = require('electron');
+const { ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { gameWindowExists } = require('../app/win32.cjs');
@@ -10,12 +10,9 @@ const { DISCORD_APP_ID } = require('./discord-app.cjs');
 
 let presence = null;
 
-// Development: another application can be tried without editing the code.
-const appId = () => (!app.isPackaged && process.env.GDE_DISCORD_APP_ID) || DISCORD_APP_ID;
-
 function registerDiscordIpc() {
   presence = new RichPresence({
-    appId: appId(),
+    appId: DISCORD_APP_ID,
     connect: connectDiscord,
     enabled: () => shared.config?.discord?.presence === true,
     // null = could not check: the page's own "game not found" still applies.

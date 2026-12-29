@@ -58,8 +58,6 @@ Thumbs.db
 /scripts/.update-key-path.txt
 update-key.pem
 /.claude/
-# Discord Application ID: goes into the installer, stays out of the repository (see main/src/discord/discord-app.cjs).
-/main/src/discord/app-id.local.json
 dataParser/.cache-poe2db*/
 dataParser/zone-layouts/.layouts-new/
 dataParser/.cache-economy/

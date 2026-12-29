@@ -17,7 +17,7 @@ O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem 
 
 ## Rich Presence no Discord (opcional, desligado)
 
-Só acontece se você ligar em Configurações → Jogo → Mostrar no Discord. O app entrega as informações ao programa do Discord aberto no seu computador, e o Discord as mostra no seu perfil.
+Só acontece se você ligar em Configurações → Integrações → Mostrar no Discord. O app entrega as informações ao programa do Discord aberto no seu computador, e o Discord as mostra no seu perfil.
 
 - **O que sai do seu PC:** o nome do personagem, a classe (e a ascendência), o nível, a área atual (com o ato ou o nível da área) e há quanto tempo a atividade está aparecendo. Na seleção de personagem, aparece só que você está nela.
 - **Quem vê:** quem pode ver a sua atividade no Discord, conforme as configurações de privacidade do seu Discord. O Discord trata esses dados pela política de privacidade dele.
@@ -61,7 +61,7 @@ Guia do Exilado does not collect or send personal data. No telemetry or ads. Sig
 
 ## Discord Rich Presence (optional, off)
 
-This only happens if you turn it on in Settings → Game → Show on Discord. The app hands the information to the Discord app open on your computer, and Discord shows it on your profile.
+This only happens if you turn it on in Settings → Integrations → Show on Discord. The app hands the information to the Discord app open on your computer, and Discord shows it on your profile.
 
 - **What leaves your PC:** the character name, class (and ascendancy), level, current area (with the act or the area level) and how long the activity has been showing. On character selection, only that you are there.
 - **Who sees it:** whoever can see your activity on Discord, according to your Discord privacy settings. Discord handles this data under its own privacy policy.

@@ -20,10 +20,14 @@ assert.deepEqual(findHero(classes, 'Bruxa'), { base: 'Witch', ascendancy: '' });
 assert.deepEqual(findHero(classes, 'Maga Sangrenta'), { base: 'Witch', ascendancy: 'Blood Mage' });
 assert.equal(findHero(classes, 'Ведьма'), null, 'idioma sem tabela');
 assert.equal(findHero(classes, ''), null);
-for (const c of classes) assert.match(classImage(c.en), /^class_[a-z]+$/);
+// Every class and ascendancy has an image name the main process lets through, each its own.
+const images = classes.flatMap((c) => [c, ...c.ascendancies]).map((c) => classImage(c.en));
+for (const key of images) assert.equal(cleanPresence({ state: 'xx', largeImage: key }).largeImage, key);
+assert.equal(new Set(images).size, images.length);
+assert.equal(classImage('Acolyte of Chayula'), 'class_acolyteofchayula');
 assert.equal(classImage(''), 'app_logo');
 
-const base = { atLogin: false, character: 'Fulana', level: 34, classLabel: 'Witch', classBase: 'Witch', area: { kind: 'other', name: 'Clearfell', level: 2, act: 1 } };
+const base = { atLogin: false, character: 'Fulana', level: 34, classLabel: 'Witch', classArt: 'Witch', area: { kind: 'other', name: 'Clearfell', level: 2, act: 1 } };
 assert.deepEqual(buildPresence(base, t), { details: 'Fulana · discord.level|34', state: 'discord.area.act|Clearfell|1', largeImage: 'class_witch', largeText: 'Witch', smallImage: 'app_logo', smallText: 'Guia do Exilado' });
 const state = (area) => buildPresence({ ...base, area }, t).state;
 assert.equal(state({ kind: 'map', name: 'Augury', level: 79, act: null }), 'discord.area.level|Augury|79');
@@ -31,7 +35,7 @@ assert.equal(state({ kind: 'map', name: '', level: 79, act: null }), 'discord.ar
 assert.equal(state({ kind: 'hideout', name: 'x', level: 60, act: null }), 'discord.hideout');
 assert.equal(state({ kind: 'town', name: 'Cidade', level: 15, act: 1 }), 'Cidade');
 assert.equal(buildPresence({ ...base, area: null }, t), null, 'sem área, nada é publicado');
-const unknown = buildPresence({ ...base, character: '', level: null, classBase: '', classLabel: '' }, t);
+const unknown = buildPresence({ ...base, character: '', level: null, classArt: '', classLabel: '' }, t);
 assert.deepEqual([unknown.details, unknown.largeImage, unknown.smallImage], [undefined, 'app_logo', undefined]);
 const login = buildPresence({ ...base, atLogin: true }, t);
 assert.ok(!JSON.stringify(login).includes('Fulana'), 'na seleção de personagem o nome não sai');

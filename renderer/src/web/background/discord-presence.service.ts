@@ -42,7 +42,7 @@ export class DiscordPresenceService {
         character: this.log.character(),
         level: this.log.level(),
         classLabel,
-        classBase: hero?.base ?? '',
+        classArt: hero?.ascendancy || hero?.base || '',
         area: this.area(),
       },
       (key, params) => this.i18n.t(key, params),

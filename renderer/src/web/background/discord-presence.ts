@@ -31,8 +31,8 @@ export interface PresenceInput {
   level: number | null;
   // Already in the player's language: "Witch" or "Blood Mage (Witch)".
   classLabel: string;
-  // English base class, for the image; '' = not recognized.
-  classBase: string;
+  // English ascendancy (or class, while not ascended), for the image; '' = not recognized.
+  classArt: string;
   area: { kind: 'map' | 'hideout' | 'town' | 'other'; name: string; level: number | null; act: number | null } | null;
 }
 
@@ -40,8 +40,8 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 
 const LOGO = 'app_logo';
 
-export function classImage(base: string): string {
-  return base ? `class_${base.toLowerCase().replace(/[^a-z]/g, '')}` : LOGO;
+export function classImage(name: string): string {
+  return name ? `class_${name.toLowerCase().replace(/[^a-z]/g, '')}` : LOGO;
 }
 
 function areaLine(area: PresenceInput['area'], t: Translate): string {
@@ -59,7 +59,7 @@ export function buildPresence(input: PresenceInput, t: Translate): DiscordPresen
   const state = areaLine(input.area, t);
   if (!state) return null;
   const who = [input.character, input.level ? t('discord.level', { level: input.level }) : ''].filter(Boolean).join(' · ');
-  const image = classImage(input.classBase);
+  const image = classImage(input.classArt);
   return {
     details: who || undefined,
     state,

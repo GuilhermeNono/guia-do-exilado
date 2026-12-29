@@ -31,17 +31,17 @@ function cleanPresence(raw) {
   return out.details || out.state ? out : null;
 }
 
-// Buttons come from the main process only, never from the page; Discord shows them to other people.
-function toActivity(p, startedAt, buttons) {
+// No buttons or links: the official app never shows one, so a button under its name is someone else's.
+function toActivity(p, startedAt) {
   const assets = { large_image: p.largeImage, large_text: p.largeText, small_image: p.smallImage, small_text: p.smallText };
   // JSON drops the undefined ones.
-  return { details: p.details, state: p.state, timestamps: { start: startedAt }, assets, buttons, instance: false };
+  return { details: p.details, state: p.state, timestamps: { start: startedAt }, assets, instance: false };
 }
 
 class RichPresence {
   // connect(appId, {onClose, onError}) -> {setActivity, close}; enabled() and gameOpen() are asked every time.
-  constructor({ appId, connect, enabled, gameOpen, onStatus = () => undefined, log = () => undefined, buttons = () => undefined, now = Date.now, gapMs = MIN_GAP_MS, tickMs = TICK_MS }) {
-    Object.assign(this, { appId, connect, enabled, gameOpen, onStatus, log, buttons, now, gapMs, tickMs });
+  constructor({ appId, connect, enabled, gameOpen, onStatus = () => undefined, log = () => undefined, now = Date.now, gapMs = MIN_GAP_MS, tickMs = TICK_MS }) {
+    Object.assign(this, { appId, connect, enabled, gameOpen, onStatus, log, now, gapMs, tickMs });
     this.wanted = null;
     this.conn = null;
     this.connecting = false;
@@ -94,7 +94,7 @@ class RichPresence {
       }, wait);
       return;
     }
-    this.conn.setActivity(target ? toActivity(target, this.startedAt, this.buttons()) : null);
+    this.conn.setActivity(target ? toActivity(target, this.startedAt) : null);
     this.sent = key;
     this.sentAt = this.now();
   }

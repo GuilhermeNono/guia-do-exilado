@@ -78,7 +78,6 @@ assert.equal(readAppId(() => require('./missing.json')), '', 'sem o arquivo, a o
     enabled: () => enabled,
     gameOpen: () => game,
     now: () => now,
-    buttons: () => [{ label: 'Projeto', url: 'https://example.com' }],
     gapMs: 30,
   });
   rp.set({ state: 'Clearfell' });
@@ -89,7 +88,7 @@ assert.equal(readAppId(() => require('./missing.json')), '', 'sem o arquivo, a o
   await wait(0);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].state, 'Clearfell');
-  assert.equal(sent[0].buttons[0].label, 'Projeto');
+  assert.ok(!('buttons' in sent[0]), 'o app oficial não publica botões');
   rp.set({ state: 'Clearfell' });
   assert.equal(sent.length, 1, 'sem mudança não reenvia');
   rp.set({ state: 'Mud Burrow' });

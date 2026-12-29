@@ -23,8 +23,7 @@ jobs:
       - run: npm run check:ipc
       - run: npm run test:security
       - run: npm run build
-      # Repository variable GDE_DISCORD_APP_ID; without it the Discord option is unavailable in the build.
-      - run: node scripts/electron-builder.mjs --win --publish never
+      - run: npx electron-builder --win --publish never
         env:
           GDE_DISCORD_APP_ID: ${{ vars.GDE_DISCORD_APP_ID }}
       - uses: actions/upload-artifact@v4

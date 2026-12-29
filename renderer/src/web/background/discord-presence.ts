@@ -29,7 +29,9 @@ export interface PresenceInput {
   atLogin: boolean;
   character: string;
   level: number | null;
-  // Already in the player's language: "Witch" or "Blood Mage (Witch)".
+  away: boolean;
+  // Already in the player's language: the ascendancy (or class) alone, and with its base class ("Blood Mage (Witch)").
+  className: string;
   classLabel: string;
   // English ascendancy (or class, while not ascended), for the image; '' = not recognized.
   classArt: string;
@@ -44,25 +46,28 @@ export function classImage(name: string): string {
   return name ? `class_${name.toLowerCase().replace(/[^a-z]/g, '')}` : LOGO;
 }
 
+// "Clearfell · Ato 1", "Augury · Mapa nv. 79".
 function areaLine(area: PresenceInput['area'], t: Translate): string {
   if (!area) return '';
-  if (area.kind === 'hideout') return t('discord.hideout');
+  // A hideout's own name already says what it is.
+  if (area.kind === 'hideout') return area.name || t('discord.hideout');
   const name = area.name || t('discord.exploring');
-  if (area.kind === 'town') return name;
-  if (area.act) return t('discord.area.act', { area: name, act: area.act });
-  return area.level ? t('discord.area.level', { area: name, level: area.level }) : name;
+  if (area.act) return `${name} · ${t('discord.act', { act: area.act })}`;
+  if (area.kind === 'town' || !area.level) return name;
+  return `${name} · ${t(area.kind === 'map' ? 'discord.mapLevel' : 'discord.areaLevel', { level: area.level })}`;
 }
 
 export function buildPresence(input: PresenceInput, t: Translate): DiscordPresence | null {
   // The character shown is still the one left behind: nothing of it is published on this screen.
   if (input.atLogin) return { state: t('discord.login'), largeImage: LOGO, largeText: 'Guia do Exilado' };
-  const state = areaLine(input.area, t);
-  if (!state) return null;
-  const who = [input.character, input.level ? t('discord.level', { level: input.level }) : ''].filter(Boolean).join(' · ');
+  const area = areaLine(input.area, t);
+  if (!area) return null;
+  // "Nv. 97 Acolyte of Chayula · Name": Discord cuts long lines at the end, so the name goes last.
+  const build = [input.level ? t('discord.level', { level: input.level }) : '', input.className].filter(Boolean).join(' ');
   const image = classImage(input.classArt);
   return {
-    details: who || undefined,
-    state,
+    details: [build, input.character].filter(Boolean).join(' · ') || undefined,
+    state: input.away ? `${area} · ${t('discord.away')}` : area,
     largeImage: image,
     largeText: input.classLabel || 'Guia do Exilado',
     ...(image !== LOGO ? { smallImage: LOGO, smallText: 'Guia do Exilado' } : {}),

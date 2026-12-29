@@ -418,7 +418,13 @@ interface LogSceneEvent {
   time: string | null;
   initial?: boolean;
 }
-export type LogEvent = LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent | LogSceneEvent;
+// The game's own AFK, on and off.
+interface LogAwayEvent {
+  type: 'away' | 'back';
+  time: string | null;
+  initial?: boolean;
+}
+export type LogEvent = LogAwayEvent | LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent | LogSceneEvent;
 
 export interface EnvInfo {
   focusDetection: boolean;

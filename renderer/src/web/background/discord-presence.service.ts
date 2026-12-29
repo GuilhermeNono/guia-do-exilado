@@ -35,12 +35,15 @@ export class DiscordPresenceService {
     if (!this.cfg.config().discord.presence || this.log.env().gameMissing || !this.data.loaded()) return null;
     const hero = findHero(this.data.heroes(), this.log.className());
     const name = (en: string) => this.data.gameName(en, 'classes');
-    const classLabel = !hero ? this.log.className() : hero.ascendancy ? `${name(hero.ascendancy)} (${name(hero.base)})` : name(hero.base);
+    const className = hero ? name(hero.ascendancy || hero.base) : this.log.className();
+    const classLabel = hero?.ascendancy ? `${className} (${name(hero.base)})` : className;
     return buildPresence(
       {
         atLogin: this.log.atLogin(),
         character: this.log.character(),
         level: this.log.level(),
+        away: this.log.away(),
+        className,
         classLabel,
         classArt: hero?.ascendancy || hero?.base || '',
         area: this.area(),
@@ -58,7 +61,9 @@ export class DiscordPresenceService {
     const key = runWithoutMapId(id) ?? (id.startsWith('map') ? id.slice(3).replace(/_noboss$/, '') : id);
     const map = known ? undefined : (this.maps.find(key) ?? this.maps.current() ?? undefined);
     // An unknown area never shows its internal ID.
-    const name = known ? this.data.areaName(id) : map ? this.data.gameName(map.name, 'areas') : '';
+    const listed = known ? this.data.areaName(id) : map && kind !== 'hideout' ? this.data.gameName(map.name, 'areas') : '';
+    // What the game called the loaded area covers hideouts and areas newer than the app's lists.
+    const name = listed || this.log.sceneName();
     return { kind, name, level: this.log.areaLevel(), act: /^g\d_/.test(id) ? this.data.actOf(id) : null };
   }
 }

@@ -19,7 +19,7 @@ O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem 
 
 Só acontece se você ligar em Configurações → Integrações → Mostrar no Discord. O app entrega as informações ao programa do Discord aberto no seu computador, e o Discord as mostra no seu perfil.
 
-- **O que sai do seu PC:** o nome do personagem, a classe (e a ascendência), o nível, a área atual (com o ato ou o nível da área) e há quanto tempo a atividade está aparecendo. Na seleção de personagem, aparece só que você está nela.
+- **O que sai do seu PC:** o nome do personagem, a classe (e a ascendência), o nível, a área atual (com o ato ou o nível da área, e o nome do esconderijo), se você está AFK no jogo e há quanto tempo a atividade está aparecendo. Na seleção de personagem, aparece só que você está nela. A atividade leva também um botão com o link do projeto no GitHub.
 - **Quem vê:** quem pode ver a sua atividade no Discord, conforme as configurações de privacidade do seu Discord. O Discord trata esses dados pela política de privacidade dele.
 - **O que não sai:** o arquivo de log, o chat, os sussurros, os nomes de quem está no grupo e os dados da sua conta do Path of Exile.
 - **Como parar:** desligue a opção (ou feche o jogo ou o app) e a atividade some do seu perfil.
@@ -63,7 +63,7 @@ Guia do Exilado does not collect or send personal data. No telemetry or ads. Sig
 
 This only happens if you turn it on in Settings → Integrations → Show on Discord. The app hands the information to the Discord app open on your computer, and Discord shows it on your profile.
 
-- **What leaves your PC:** the character name, class (and ascendancy), level, current area (with the act or the area level) and how long the activity has been showing. On character selection, only that you are there.
+- **What leaves your PC:** the character name, class (and ascendancy), level, current area (with the act or the area level, and the hideout name), whether you are AFK in the game and how long the activity has been showing. On character selection, only that you are there. The activity also carries a button linking to the project on GitHub.
 - **Who sees it:** whoever can see your activity on Discord, according to your Discord privacy settings. Discord handles this data under its own privacy policy.
 - **What does not leave:** the log file, chat, whispers, the names of party members and your Path of Exile account data.
 - **How to stop:** turn the option off (or close the game or the app) and the activity disappears from your profile.

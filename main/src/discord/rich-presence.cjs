@@ -8,7 +8,7 @@ const TICK_MS = 10_000;
 // Discord refused the application itself (wrong ID): asking again soon changes nothing.
 const REFUSED_WAIT_MS = 5 * 60 * 1000;
 
-const IMAGE_KEY = /^(app_logo|class_[a-z]{1,24})$/;
+const IMAGE_KEY = /^(app_logo|poe2_logo|class_[a-z]{1,24})$/;
 // Discord refuses texts shorter than 2 or longer than 128 characters.
 function text(v) {
   if (typeof v !== 'string') return undefined;

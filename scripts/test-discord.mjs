@@ -28,7 +28,8 @@ assert.equal(classImage('Acolyte of Chayula'), 'class_acolyteofchayula');
 assert.equal(classImage(''), 'app_logo');
 
 const base = { atLogin: false, away: false, character: 'Fulana', level: 34, className: 'Witch', classLabel: 'Witch', classArt: 'Witch', area: { kind: 'other', name: 'Clearfell', level: 2, act: 1 } };
-assert.deepEqual(buildPresence(base, t), { details: 'discord.level|34 Witch · Fulana', state: 'Clearfell · discord.act|1', largeImage: 'class_witch', largeText: 'Witch', smallImage: 'app_logo', smallText: 'Guia do Exilado' });
+assert.deepEqual(buildPresence(base, t), { details: 'discord.level|34 Witch · Fulana', state: 'Clearfell · discord.act|1', largeImage: 'class_witch', largeText: 'Witch', smallImage: 'poe2_logo', smallText: 'Path of Exile 2' });
+assert.equal(cleanPresence(buildPresence(base, t)).smallImage, 'poe2_logo');
 const state = (area, extra) => buildPresence({ ...base, ...extra, area }, t).state;
 assert.equal(state({ kind: 'map', name: 'Augury', level: 79, act: null }), 'Augury · discord.mapLevel|79');
 assert.equal(state({ kind: 'other', name: '', level: 79, act: null }), 'discord.exploring · discord.areaLevel|79', 'área desconhecida não mostra o ID');
@@ -37,7 +38,7 @@ assert.equal(state({ kind: 'hideout', name: '', level: 60, act: null }), 'discor
 assert.equal(state({ kind: 'town', name: 'Cidade', level: 15, act: 1 }), 'Cidade · discord.act|1');
 assert.equal(buildPresence({ ...base, area: null }, t), null, 'sem área, nada é publicado');
 const unknown = buildPresence({ ...base, character: '', level: null, classArt: '', className: '', classLabel: '' }, t);
-assert.deepEqual([unknown.details, unknown.largeImage, unknown.smallImage], [undefined, 'app_logo', undefined]);
+assert.deepEqual([unknown.details, unknown.largeImage, unknown.smallImage], [undefined, 'app_logo', 'poe2_logo']);
 const login = buildPresence({ ...base, atLogin: true }, t);
 assert.ok(!JSON.stringify(login).includes('Fulana'), 'na seleção de personagem o nome não sai');
 

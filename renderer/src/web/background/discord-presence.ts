@@ -41,6 +41,8 @@ export interface PresenceInput {
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 const LOGO = 'app_logo';
+// The game's icon in the corner of the large image.
+const GAME = { smallImage: 'poe2_logo', smallText: 'Path of Exile 2' };
 
 export function classImage(name: string): string {
   return name ? `class_${name.toLowerCase().replace(/[^a-z]/g, '')}` : LOGO;
@@ -59,7 +61,7 @@ function areaLine(area: PresenceInput['area'], t: Translate): string {
 
 export function buildPresence(input: PresenceInput, t: Translate): DiscordPresence | null {
   // The character shown is still the one left behind: nothing of it is published on this screen.
-  if (input.atLogin) return { state: t('discord.login'), largeImage: LOGO, largeText: 'Guia do Exilado' };
+  if (input.atLogin) return { state: t('discord.login'), largeImage: LOGO, largeText: 'Guia do Exilado', ...GAME };
   const area = areaLine(input.area, t);
   if (!area) return null;
   // "Nv. 97 Acolyte of Chayula · Name": Discord cuts long lines at the end, so the name goes last.
@@ -70,6 +72,6 @@ export function buildPresence(input: PresenceInput, t: Translate): DiscordPresen
     state: input.away ? `${area} · ${t('discord.away')}` : area,
     largeImage: image,
     largeText: input.classLabel || 'Guia do Exilado',
-    ...(image !== LOGO ? { smallImage: LOGO, smallText: 'Guia do Exilado' } : {}),
+    ...GAME,
   };
 }

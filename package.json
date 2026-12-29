@@ -198,9 +198,9 @@
     "electron": "electron .",
     "app": "npm run build && electron .",
     "dev": "npm run content && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
-    "dist": "npm run build && electron-builder --win",
-    "dist:dir": "npm run build && electron-builder --win --dir",
-    "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
+    "dist": "npm run build && electron-builder --win -c.extraMetadata.discordAppId=%GDE_DISCORD_APP_ID%",
+    "dist:dir": "npm run build && electron-builder --win --dir -c.extraMetadata.discordAppId=%GDE_DISCORD_APP_ID%",
+    "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste -c.extraMetadata.discordAppId=%GDE_DISCORD_APP_ID%",
     "icon": "electron scripts/make-icon.cjs"
   },
   "private": true,

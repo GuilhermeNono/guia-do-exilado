@@ -110,6 +110,11 @@ export class CraftState {
     return r && r.for === this.item() ? r : null;
   });
 
+  // List of the character's items open over the page.
+  readonly picking = signal(false);
+  // Item text waiting for a yes to replace the craft in progress.
+  readonly replaceAsk = signal<string | null>(null);
+
   mx = -100;
   my = -100;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -291,7 +296,15 @@ export class CraftState {
     return d.bases.some(rollsRing) ? withRingMods(d, await this.cd.loadClass('Rings')) : d;
   }
 
+  // An item of the character: a craft in progress is only replaced after a yes.
+  requestImport(raw: string): Promise<boolean> {
+    if (!this.history().length) return this.importText(raw);
+    this.replaceAsk.set(raw);
+    return Promise.resolve(true);
+  }
+
   async importText(raw: string): Promise<boolean> {
+    this.replaceAsk.set(null);
     const req = ++this.importReq;
     const picked = this.classReq;
     await this.cd.loadIndex();

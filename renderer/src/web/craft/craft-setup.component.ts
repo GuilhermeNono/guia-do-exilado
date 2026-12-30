@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
+import { CharacterService } from '../my-character/character.service';
+import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, SelectOption } from '../ui/select.component';
 import { CraftDataService } from './craft-data.service';
 import { CATEGORIES, CraftCategory, baseHint, categoryOf, isBound, maxSockets } from './craft-engine';
@@ -8,7 +10,7 @@ import { CraftState, shownRange } from './craft.state';
 @Component({
   selector: 'app-craft-setup',
   host: { style: 'display: contents' },
-  imports: [TPipe, SelectComponent],
+  imports: [TPipe, IconComponent, SelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-setup.component.html',
   styleUrls: ['./shared.scss', './craft-setup.component.scss'],
@@ -17,6 +19,7 @@ export class CraftSetupComponent {
   protected readonly cd = inject(CraftDataService);
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
+  protected readonly character = inject(CharacterService);
 
   private readonly classes = computed(() => this.cd.index()?.classes ?? []);
 
@@ -35,6 +38,12 @@ export class CraftSetupComponent {
       .filter((c) => categoryOf(c) === this.category())
       .map((c) => ({ value: c.slug, label: this.i18n.t('craft.class.' + c.slug) })),
   );
+
+  // The material in hand is put down: it follows the mouse, under the list.
+  protected openCharacter(): void {
+    this.state.cancel();
+    this.state.picking.set(true);
+  }
 
   protected pickCategory(cat: CraftCategory): void {
     const first = this.classes().find((c) => categoryOf(c) === cat);

@@ -234,7 +234,7 @@ export const DEMO_CHARACTER = { className: 'Sorceress', ascendancy: 'Stormweaver
 const DEMO_JEWEL: CharacterStage['jewels'][number] = {
   slotName: 'Jewel 7960',
   nodeId: 7960,
-  item: { slot: 'jewel', name: 'Demo Eye', base: 'Sapphire', rarity: 'rare', implicitCount: 0, mods: ['14% increased Spell Damage', '9% increased maximum Mana'] } as never,
+  item: { slot: 'jewel', name: 'Demo Eye', base: 'Sapphire', rarity: 'rare', implicitCount: 0, mods: ['12% increased Spell Damage', '10% increased Mana Regeneration Rate'], raw: 'Rarity: RARE\nDemo Eye\nSapphire\nItem Level: 82\nImplicits: 0\n12% increased Spell Damage\n10% increased Mana Regeneration Rate' } as never,
 };
 
 const pobText = (i: FollowItem): string =>

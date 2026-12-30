@@ -80,14 +80,16 @@
   text-align: center;
 }
 
-// The art gives way to the text; the text never gives way to the art.
+// The art is the same size on every item, whatever its text: a long item scrolls.
 .cbody > :not(.art) {
   flex: none;
 }
 
 .art {
-  flex: 1 0 5rem;
-  height: 5rem;
+  // Follows the height of the columns (--tall, from the page).
+  --art: calc(var(--tall, 40rem) * 0.48);
+  flex: 1 0 var(--art);
+  height: var(--art);
   padding: 8px 0 4px;
 }
 
@@ -113,7 +115,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  max-height: 22rem;
+  max-height: calc(var(--art) - 12px);
   margin: auto;
   object-fit: contain;
   filter: drop-shadow(0 4px 10px #000);

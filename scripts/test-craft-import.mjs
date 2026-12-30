@@ -158,6 +158,15 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   const texts = robe.mods.map((m) => modText(m, 'en')).sort();
   assert.deepEqual(texts, ['+29 to maximum Energy Shield\n42% increased Energy Shield', '+31% to Cold Resistance', '+37% to Fire Resistance', '+89 to maximum Energy Shield', '108% increased Energy Shield', '30% reduced Attribute Requirements'].sort());
   assert.equal(robe.sockets, 3);
+  // Runes and quality come along with the item.
+  const got = (name) => opened.find((x) => x.item.name === name).o.r.item;
+  assert.deepEqual([got('Grim Corona').socketed.map((s) => s.name.en), got('Grim Corona').quality], [['Perfect Iron Rune'], { value: 20 }]);
+  assert.deepEqual([robe.socketed.length, robe.quality], [3, { value: 24 }]);
+  assert.deepEqual([got('Demon Clasp').socketed, got('Demon Clasp').quality], [[], undefined]);
+  for (const { item, o } of opened) {
+    const runes = (rawById.get([...byId].find(([, v]) => v === item)[0]).match(/^Rune: (?!None)/gm) ?? []).length;
+    assert.equal(o.r.item.socketed.length, runes, item.name);
+  }
 
   const tagged = openPobItem(
     ['Rarity: RARE', 'Test Thing', 'Warmonger Bow', 'Crafted: true', 'Item Level: 81', 'Sockets: S S', 'Implicits: 1', '{enchant}{rune}40% increased Physical Damage', '{prefix}{range:1}(135-154)% increased Physical Damage', '{prefix}{fractured}{range:1,0}Adds (16-24) to (28-42) Physical Damage', '{suffix}{desecrated}{range:0}+(3-4) to Level of all Projectile Skills', 'Corrupted'].join('\n'),
@@ -193,6 +202,57 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   assert.deepEqual([jewel?.d.slug, jewel?.r.item.base.name, jewel?.r.item.rarity], ['Sapphire', 'Sapphire', 'rare']);
   assert.deepEqual([jewel.r.item.mods.length, jewel.r.missed], [2, 0], 'the jewel keeps its modifiers');
   console.log('ok (itens do personagem que entram no Craft)');
+}
+
+// Sockets drawn on the items of the inventory.
+{
+  const { socketsOf } = await import('../renderer/src/web/builds/follow/follow-doll-layout.ts');
+  assert.deepEqual(socketsOf('Rarity: RARE\nSockets: S S S\nRune: Perfect Iron Rune\nRune: None'), ['Perfect Iron Rune', '', '']);
+  assert.deepEqual([socketsOf('Rarity: RARE\nItem Level: 80'), socketsOf(undefined)], [[], []]);
+  console.log('ok (soquetes do inventário)');
+}
+
+// Card numbers, augments of a copied item and catalyst quality, checked against what the game and Path of Building print.
+{
+  const { craftProps } = await import('../renderer/src/web/craft/craft-stats.ts');
+  const { openPobItem } = await import('../renderer/src/web/craft/pob-item.ts');
+  const { parseItems } = createRequire(import.meta.url)('../main/src/pob/pob-build-data.cjs');
+  const all = index.classes.map((c) => JSON.parse(fs.readFileSync(path.join(dataDir, c.slug + '.json'), 'utf8')));
+  const names = (item) => item.socketed.map((s) => s.name.en);
+
+  const { rawById } = parseItems(fs.readFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), 'utf8'));
+  let checked = 0;
+  for (const raw of rawById.values()) {
+    const o = openPobItem(raw, all);
+    if (!o) continue;
+    const props = craftProps(o.r.item, 'en');
+    for (const [, label, value] of raw.matchAll(/^(Evasion|Energy Shield|Spirit): (\d+)/gm)) {
+      assert.ok(props.includes(`${label === 'Evasion' ? 'Evasion Rating' : label}: ${value}`), `${raw.split('\n')[1]}: ${label} ${value} em ${props.join('; ')}`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 6, 'valores impressos conferidos');
+
+  const behemoth = load('behemoth-suit-rune-res.txt').r.item;
+  assert.deepEqual([names(behemoth), behemoth.quality], [['Greater Glacial Rune', 'Greater Glacial Rune'], { value: 20 }]);
+  assert.deepEqual(craftProps(behemoth, 'pt').filter((p) => /Evas|Escudo/.test(p)), ['Evasão: 924', 'Escudo de Energia: 293']);
+  assert.deepEqual(names(load('snare-trap-cannot-use.txt').r.item), ['Iron Rune', 'Greater Iron Rune']);
+  assert.deepEqual(craftProps(load('trarthan-cannon.txt').r.item, 'en').slice(0, 3), ['Physical Damage: 79-170', 'Critical Hit Chance: 5%', 'Attacks per Second: 1.4']);
+  assert.equal(load('obliterator-bow.txt').r.item.socketed.length, 2);
+
+  const amulet = openPobItem('Rarity: RARE\nTest Charm\nGold Amulet\nCatalyst: Flesh\nCatalystQuality: 20\nItem Level: 82\nImplicits: 0\n+30 to maximum Life', all);
+  assert.deepEqual(amulet.r.item.quality, { kind: 'life', value: 20 });
+  // A rune that allows one more suffix lets the fourth one in.
+  const suffixes = ['+30% to Lightning Resistance', '+15% to Chaos Resistance', '+30% to Fire Resistance', '+30% to Cold Resistance'].map((l) => `{suffix}${l}`);
+  const helm = (runes) => openPobItem(['Rarity: RARE', 'Test Crown', 'Ancestral Tiara', 'Item Level: 82', 'Sockets: S', ...runes, 'Implicits: 0', ...suffixes].join('\n'), all).r;
+  assert.deepEqual([helm([]).item.mods.length, helm([]).missed], [3, 1]);
+  const extra = helm(["Rune: Serle's Triumph"]);
+  assert.deepEqual([extra.item.mods.length, extra.missed, names(extra.item)], [4, 0, ["Serle's Triumph"]]);
+  const copy = fs.readFileSync(path.join(root, 'scripts/fixtures/items/breach-ring.txt'), 'utf8').replace(/\r/g, '').replace('--------', '--------\nQuality (Defence Modifiers): +20% (augmented)\n--------');
+  const p = parseItem(copy);
+  const ring = importCandidates(p, index.classes).map((slug) => importItem(p, JSON.parse(fs.readFileSync(path.join(dataDir, slug + '.json'), 'utf8')))).find(Boolean);
+  assert.deepEqual(ring.item.quality, { kind: 'defences', value: 20 });
+  console.log('ok (números do cartão, runas do item copiado e catalisador)');
 }
 
 // Values above the range, corruption enchantments and modifiers from alloys, runes and Liquid Emotions.

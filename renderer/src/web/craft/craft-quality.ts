@@ -21,6 +21,25 @@ const CATALYSTS: { name: string; kind: string; tags: string[] }[] = [
   { name: 'Necrotic', kind: 'minion', tags: ['minion'] },
 ];
 
+// The word the game writes in "Quality (Life Modifiers)".
+const word = (kind: string): string => (kind === 'defences' ? 'Defence' : kind[0].toUpperCase() + kind.slice(1));
+
+// Kind of the catalyst quality of a copied item, from its properties.
+export function catalystQuality(properties: readonly { label: string; value: string }[]): { kind: string; value: number } | null {
+  for (const { label, value } of properties) {
+    const asked = /^Quality \((\w+) Modifiers\)$/.exec(label)?.[1];
+    const kind = CATALYSTS.find((c) => word(c.kind) === asked)?.kind;
+    if (kind) return { kind, value: parseInt(value.replace(/[^\d]/g, ''), 10) };
+  }
+  return null;
+}
+
+// The same line, for the catalyst Path of Building names.
+export const catalystLabel = (name: string): string => {
+  const kind = CATALYSTS.find((c) => c.name === name)?.kind;
+  return kind ? `Quality (${word(kind)} Modifiers)` : '';
+};
+
 export function catalystMaterials(data: CraftClassData): Material[] {
   const jewel = data.group === 'jewel';
   if (!jewel && data.kind !== 'ring' && data.kind !== 'amulet' && !data.ringBase) return [];

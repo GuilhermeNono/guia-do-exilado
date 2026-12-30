@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import type { FollowItem, FollowStage } from '../../../../../ipc/models';
 import { NgTemplateOutlet } from '@angular/common';
+import { ItemSocketsComponent } from '../../ui/item-sockets.component';
 import { TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
 import { FollowArtService } from './follow-art.service';
@@ -46,7 +47,7 @@ type DollSlot = { empty: false; view: SlotView } | ({ empty: true } & EmptySlot)
 
 @Component({
   selector: 'app-follow-doll',
-  imports: [TPipe, IconComponent, NgTemplateOutlet, ItemBoxComponent],
+  imports: [TPipe, IconComponent, NgTemplateOutlet, ItemBoxComponent, ItemSocketsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './follow-doll.component.html',
   styleUrls: ['./follow-box.scss', './follow-doll.component.scss'],

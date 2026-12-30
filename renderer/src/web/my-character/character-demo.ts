@@ -238,7 +238,7 @@ const DEMO_JEWEL: CharacterStage['jewels'][number] = {
 };
 
 const pobText = (i: FollowItem): string =>
-  [`Rarity: ${String(i.rarity).toUpperCase()}`, i.name, i.base, 'Item Level: 82', `Implicits: ${i.implicitCount}`, ...i.mods.map((m, n) => (n < i.implicitCount && i.implicitCount > 1 ? `{enchant}{rune}${m}` : m))].join('\n');
+  [`Rarity: ${String(i.rarity).toUpperCase()}`, i.name, i.base, 'Item Level: 82', ...(i.slot === 'helmet' ? ['Quality: 20', 'Sockets: S', 'Rune: Perfect Iron Rune'] : []), ...(i.slot === 'body' ? ['Sockets: S S S', 'Rune: Perfect Iron Rune', 'Rune: Greater Glacial Rune', 'Rune: None'] : []), `Implicits: ${i.implicitCount}`, ...i.mods.map((m, n) => (n < i.implicitCount && i.implicitCount > 1 ? `{enchant}{rune}${m}` : m))].join('\n');
 
 const DEMO_STAFF: CharacterStage['otherWeapons'][number]['item'] = {
   name: 'Storm Beam',

@@ -43,6 +43,7 @@
       } @else {
         <app-icon [name]="d.view.fallback" [size]="24" [stroke]="1.3" />
       }
+      <app-item-sockets [raw]="d.view.item.raw" />
       @if (d.view.isNew) {
         <span class="swap">{{ 'follow.items.swap' | t }}</span>
       }

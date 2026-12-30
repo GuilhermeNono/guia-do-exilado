@@ -1,6 +1,8 @@
 import type { ItemMod, ModPart, ParsedItem } from '../../parser/item-parser';
 import { dataFor, defaultSockets, essenceRow, newUid, rareCap, sideMax, tierMap, tierOf, unrevealedMod, variantOf } from './craft-engine';
-import type { CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, Rarity } from './craft-types';
+import { catalystQuality } from './craft-quality';
+import { augmentFactor, solveRunes } from './craft-runes';
+import type { CraftBase, CraftClassData, CraftItem, CraftMod, CraftRow, CraftSocket, Rarity } from './craft-types';
 
 const RANGE = /\(([+-]?\d+(?:\.\d+)?)[—–-]([+-]?\d+(?:\.\d+)?)\)/g;
 const RARITY: Record<string, Rarity> = { Normal: 'normal', Magic: 'magic', Rare: 'rare' };
@@ -122,8 +124,9 @@ function baseOff(p: ParsedItem, b: CraftBase): number {
   return wrong * 100 + [...props].filter(([k, v]) => shown.has(k) && shown.get(k) !== v).length;
 }
 
+// `augments` are the ones the caller already knows by name; a copied item only shows their effects.
 // Builds the simulator item from a copied item: base, item level, rarity, sockets and every modifier found in the class data.
-export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | null {
+export function importItem(p: ParsedItem, cls: CraftClassData, augments: readonly CraftSocket[] = []): ImportResult | null {
   const [base] = cls.bases.filter((b) => b.name === p.base).sort((a, b) => baseOff(p, a) - baseOff(p, b));
   const rarity = RARITY[p.rarity];
   if (!base || !rarity) return null;
@@ -131,15 +134,20 @@ export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | n
   const ilvl = p.itemLevel ?? 82;
   const tm = tierMap(data);
   const cap = rareCap(data);
-  // Some bases hold more on one side ("+2 Prefix Modifiers allowed").
-  const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: [], sockets: 0, socketed: [], cap }, gen);
+  const sockets = Math.max((p.sockets ?? '').split(/\s+/).filter(Boolean).length, 0) || defaultSockets(data);
+  const runeLines = p.mods.filter((m) => m.kind === 'rune').flatMap((m) => m.lines.map((l) => l.map(partText).join(''))).filter((l) => !/^Bonded:/.test(l));
+  const factor = augmentFactor(p.mods.filter((m) => m.kind !== 'rune').flatMap((m) => m.lines.map((l) => l.map(partText).join(''))));
+  const solved = runeLines.length ? solveRunes(runeLines, data.sockets ?? [], sockets, factor) : [];
+  const socketed = augments.length ? augments.slice(0, sockets) : (solved ?? []);
+  // Some bases and augments hold more on one side ("+2 Prefix Modifiers allowed"): they are placed before the modifiers.
+  const sideCap = (gen: 1 | 2): number => sideMax({ slug: data.slug, base, ilvl, rarity: 'rare', mods: [], sockets, socketed, cap }, gen);
   const mods: CraftMod[] = [];
   const enchants = p.mods.flatMap((m) => {
     const rows = m.kind === 'enchant' ? (data.sources ?? []).filter((s) => s.id === 'corrupted' || s.id === 'sacrifice').flatMap((s) => s.rows.filter((r) => variantOf(r) === lineKey(m))) : [];
     const row = rows.find((r) => fits(r, rolled(m))) ?? rows.find((r) => sameRanges(r, m)) ?? rows[0];
     return row ? [toMod(m, row, [])] : [];
   });
-  let missed = 0;
+  let missed = solved ? 0 : 1;
   for (const m of p.mods) {
     if (m.kind !== 'prefix' && m.kind !== 'suffix') continue;
     // A desecrated modifier the player has not revealed yet has no text, but takes a place.
@@ -157,10 +165,10 @@ export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | n
     }
     mods.push(toMod(m, row, mods));
   }
-  const sockets = Math.max((p.sockets ?? '').split(/\s+/).filter(Boolean).length, 0) || defaultSockets(data);
+  const quality = catalystQuality(p.properties) ?? (p.quality ? { value: p.quality } : null);
   const magicFits = mods.length <= 2 && ([1, 2] as const).every((g) => mods.filter((x) => x.row.gen === g).length <= 1);
   return {
-    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, ...(enchants.length ? { enchants } : {}), sanctified: p.sanctified || undefined },
+    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed, cap, corrupted: p.corrupted || undefined, ...(enchants.length ? { enchants } : {}), sanctified: p.sanctified || undefined, ...(quality ? { quality } : {}) },
     missed,
     off: baseOff(p, base),
   };

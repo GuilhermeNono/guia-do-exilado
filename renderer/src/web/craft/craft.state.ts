@@ -3,6 +3,7 @@ import { DataService } from '../background/data.service';
 import { I18n } from '../i18n/i18n';
 import { parseItem } from '../../parser/item-parser';
 import { CraftDataService, type Reveal } from './craft-data.service';
+import { craftProps, rolledImplicits } from './craft-stats';
 import { canImport, importCandidates, importItem } from './craft-import';
 import { isPobItem, openPobItem, type Opened } from './pob-item';
 import { CURRENCIES, FLUXES, alloyMaterials, apply, boneMaterials, catalystMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, isNarrow, isSmall, liquidMaterials, markMaterials, modText, rareCap, reforge, rollsRing, sacrificeMaterial, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
@@ -193,7 +194,7 @@ export class CraftState {
       base,
       img: it.base.img,
       rarity: it.rarity,
-      props: (lang === 'pt' ? it.base.ptProps : it.base.props).filter((p) => !/Movement Speed/i.test(p)),
+      props: craftProps(it, lang).filter((p) => !/Movement Speed/i.test(p)),
       req: (lang === 'pt' && it.base.ptReq) || it.base.req,
       implicit: this.implicitLines(it),
       enchants: (it.enchants ?? []).map((m) => modText(m, lang)),
@@ -221,11 +222,8 @@ export class CraftState {
     return from ? this.i18n.t('craft.mark.up', { mod: modText(from, this.lang()) }) : this.i18n.t('craft.mark', { name: this.shown(m.mark!.name) });
   }
 
-  // Values a Divine rolled, or the range the base has.
   private implicitLines(it: CraftItem): string[] {
-    const vals = [...(it.implicitVals ?? [])];
-    const roll = (l: string): string => (vals.length ? l.replace(/\([+-]?[\d.]+[—–-][+-]?[\d.]+\)/g, (r) => String(vals.shift() ?? r)) : l);
-    return (this.lang() === 'pt' ? it.base.ptImplicit : it.base.implicit).map(roll).filter((l) => !/hidden/i.test(l));
+    return rolledImplicits(it, this.lang() === 'pt' ? it.base.ptImplicit : it.base.implicit).filter((l) => !/hidden/i.test(l));
   }
 
   // With Hinekora's Lock the result of the currency in hand is already decided.

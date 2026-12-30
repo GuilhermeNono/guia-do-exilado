@@ -1,19 +1,23 @@
 // Usage: npm run test:rate-gate
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { requireMain } from './fixtures/test-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const { TradeClient, TradeError, RateGate, LIVE_LIMITS } = require('../main/src/trade/trade.cjs');
+const { SavedLimits, waitText } = require('../main/src/trade/rate-gate.cjs');
 
 let errors = 0;
 let checked = 0;
 const realNow = Date.now;
-let clock = 1_000_000;
+let clock = 1_800_000_000_000;
 Date.now = () => clock;
 const test = async (name, fn) => {
   checked++;
-  clock = 1_000_000;
+  clock = 1_800_000_000_000;
   try {
     await fn();
   } catch (err) {
@@ -35,6 +39,7 @@ function fakeClient() {
     fetch: new RateGate([{ max: 12, period: 4 }, { max: 16, period: 12 }]),
     exchange: new RateGate([{ max: 5, period: 15 }, { max: 10, period: 90 }]),
   };
+  c.hasLogin = async () => false;
   c.calls = [];
   c.httpOrAnonymous = async (url, init) => {
     c.calls.push(init.gate);
@@ -95,6 +100,136 @@ await test('sync: restrito bloqueia pelo tempo pedido', () => {
   assert.equal(g.rules.length, 2);
   assert.equal(g.waitMs(), 60_000);
   assert.equal(g.peekMs(), 60_000);
+});
+
+// ---------- The site's 6-hour limit (300 searches signed out, 600 signed in) ----------
+const SIX_H = 21_600;
+const siteLimit = (max, hits, restricted = 0) => new Headers({ 'x-rate-limit-rules': 'Ip', 'x-rate-limit-ip': `5:10:60,${max}:${SIX_H}:3600`, 'x-rate-limit-ip-state': `1:10:0,${hits}:${SIX_H}:${restricted}` });
+const longRule = (g) => g.rules.find((r) => r.period > 3600);
+
+await test('6 h: pesquisas feitas antes de abrir o app não contam como feitas agora', () => {
+  const g = new RateGate([{ max: 5, period: 10 }]);
+  g.record();
+  g.sync(siteLimit(300, 300));
+  assert.ok(g.waitMs() < 10 * 60_000, `esperaria ${g.waitMs() / 1000} s`);
+  assert.equal(longRule(g).hits.length, 300);
+});
+
+await test('6 h: quando o site conta menos, a conta do app desce junto', () => {
+  const g = new RateGate([{ max: 5, period: 10 }]);
+  g.sync(siteLimit(300, 299));
+  for (let i = 0; i < 40; i++) {
+    clock += 60_000;
+    g.record();
+    g.sync(siteLimit(300, 250));
+  }
+  assert.ok(longRule(g).hits.length <= 251, `${longRule(g).hits.length} contadas`);
+  assert.equal(g.waitMs(), 0);
+});
+
+await test('6 h: pedidos que o site ainda não contou não somem da conta', () => {
+  const g = new RateGate([{ max: 5, period: 10 }]);
+  g.sync(siteLimit(300, 100));
+  clock += 60_000;
+  fill(g, 3);
+  g.sync(siteLimit(300, 101)); // the answer to the first of the three
+  assert.equal(longRule(g).hits.length, 103);
+});
+
+await test('6 h: limite cheio de verdade espera a pesquisa mais antiga sair', () => {
+  const g = new RateGate([{ max: 5, period: 10 }]);
+  for (let i = 1; i <= 300; i++) {
+    g.record();
+    g.sync(siteLimit(300, i));
+    if (i < 300) clock += 60_000;
+  }
+  assert.equal(Math.round(g.waitMs() / 60_000), 61, 'a primeira foi há 299 min');
+});
+
+await test('6 h: entrar na conta troca o limite de 300 pelo de 600 sem ficar preso', () => {
+  const g = new RateGate([{ max: 5, period: 10 }]);
+  g.as(false);
+  for (let i = 1; i <= 300; i++) {
+    g.record();
+    g.sync(siteLimit(300, i));
+    clock += 11_000;
+  }
+  assert.ok(g.waitMs() > 3_600_000, 'sem login está cheio');
+  g.as(true);
+  assert.equal(g.waitMs(), 0, 'com login a próxima pesquisa sai');
+  g.record();
+  g.sync(siteLimit(600, 301));
+  assert.deepEqual([longRule(g).max, longRule(g).hits.length, g.waitMs()], [600, 301, 0]);
+});
+
+await test('busca: acabou de entrar na conta, a pesquisa sai na hora', async () => {
+  const c = fakeClient();
+  let signed = false;
+  c.hasLogin = async () => signed;
+  await c.search('Standard', { q: 20 });
+  c.gates.search.sync(siteLimit(300, 300));
+  await assert.rejects(c.search('Standard', { q: 21 }), (err) => err.retry > 0);
+  signed = true;
+  clock += 60_000;
+  c.gates.search.rules.forEach((r) => r.period < 3600 && (r.hits = []));
+  await c.search('Standard', { q: 22 });
+  assert.equal(c.calls.length, 2);
+});
+
+await test('6 h: fechar e abrir o app guarda os horários e o limite', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-limites-'));
+  const open = () => {
+    const gates = { search: new RateGate([{ max: 5, period: 10 }]), exchange: new RateGate([{ max: 5, period: 15 }]) };
+    return { gates, limits: new SavedLimits(dir, gates) };
+  };
+  const a = open();
+  a.gates.search.as(false);
+  for (let i = 1; i <= 300; i++) {
+    a.gates.search.record();
+    a.gates.search.sync(siteLimit(300, i));
+    clock += 30_000;
+  }
+  const before = a.gates.search.waitMs();
+  a.limits.flush();
+  const b = open();
+  assert.equal(b.gates.search.waitMs(), before, 'a espera é a mesma depois de abrir de novo');
+  clock += before;
+  assert.equal(open().gates.search.waitMs(), 0, 'e acaba na hora certa');
+  const c = open();
+  c.gates.search.record();
+  c.gates.search.sync(siteLimit(300, 300));
+  const others = c.gates.search.waitMs();
+  c.limits.flush();
+  assert.ok(others > 0 && Math.abs(open().gates.search.waitMs() - others) < 1000, 'as pesquisas feitas fora do app também ficam guardadas');
+  c.gates.search.sync(siteLimit(300, 301, 3600));
+  c.limits.flush();
+  assert.equal(open().gates.search.waitMs(), 3_600_000, 'o bloqueio do site continua valendo');
+  c.gates.search.as(true);
+  c.limits.flush();
+  assert.equal(open().gates.search.past.length, 301, 'entrou na conta e fechou antes de pesquisar: os horários ficam');
+  fs.writeFileSync(path.join(dir, 'limits.json'), JSON.stringify({ search: { blockedUntil: clock + 9e12, past: ['x', -5, clock + 9e9, null], long: [{ key: 5, max: 'a', period: 1e9 }, null], signed: 'sim' }, exchange: 7 }));
+  assert.equal(open().gates.search.waitMs(), 0, 'arquivo estragado não trava a pesquisa');
+  fs.rmSync(dir, { recursive: true });
+});
+
+await test('relógio do PC voltou: a espera não aumenta', () => {
+  const g = new RateGate([{ max: 2, period: 10 }]);
+  fill(g, 2);
+  clock -= 7_200_000;
+  assert.equal(g.waitMs(), 0);
+});
+
+await test('tempo de espera em horas e minutos', () => {
+  assert.deepEqual([1, 45, 90, 91, 300, 3599, 3600, 3660, 19_800, 20_000, 21_600].map(waitText), ['1 s', '45 s', '90 s', '2 min', '5 min', '1 h', '1 h', '1 h 1 min', '5 h 30 min', '5 h 34 min', '6 h']);
+  const screen = fs.readFileSync(new URL('../renderer/src/web/ui/wait-text.ts', import.meta.url), 'utf8');
+  const body = (text) => /waitText\(seconds[^{]*\{([\s\S]*?)\n\}/.exec(text)[1].replace(/\s+/g, ' ');
+  assert.equal(body(screen), body(fs.readFileSync(new URL('../main/src/trade/rate-gate.cjs', import.meta.url), 'utf8')), 'a tela e o app escrevem o tempo igual');
+});
+
+await test('o aviso da pesquisa usa horas e minutos', async () => {
+  const c = fakeClient();
+  c.gates.search.blockedUntil = clock + 19_800_000;
+  await assert.rejects(c.search('Standard', { q: 30 }), (err) => /5 h 30 min/.test(err.message) && err.retry === 19_800);
 });
 
 await test('sync sem cabeçalhos não muda nada', () => {

@@ -53,6 +53,21 @@ const page = (win) => win?.webContents;
 ok(page(shared.mainWin).state === 'ready' && shared.mainWin.isVisible(), 'início: a janela principal abre');
 ok(page(shared.hudWin)?.state === 'ready' && isInside(shared.hudWin.getBounds(), BIG), 'início: o HUD deixado num monitor que não existe mais abre dentro da tela');
 
+// ---------- The interface scale: the router's own address opens with the zoom Chromium kept from an earlier run ----------
+{
+  const main = page(shared.mainWin);
+  const before = shared.config.ui;
+  const zoomAfter = (appScale, isMainFrame) => {
+    shared.config.ui = { ...before, appScale };
+    main.setZoomFactor(1);
+    main.emit('did-navigate-in-page', {}, 'file:///browser/#/campanha', isMainFrame);
+    return main.getZoomFactor();
+  };
+  same([zoomAfter(1.5, true), zoomAfter(1.3, true), zoomAfter(1.5, false)], [1.5, 1.3, 1], 'escala da interface: a escolhida vale ao abrir o app');
+  shared.config.ui = before;
+  main.setZoomFactor(1);
+}
+
 // ---------- The opening screen covers the middle of the app: a click ends it, and without one it plays to the end ----------
 {
   const file = require.resolve('../main/src/windowing/splash-window.cjs');

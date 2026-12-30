@@ -134,13 +134,31 @@ function attributesOf(body) {
   return out;
 }
 
+// Voices opens these sockets, in this order, without a point in the tree.
+const SINISTER_SOCKETS = [62152, 26178, 23960, 39087, 3367];
+const RE_SINISTER = /^Allocates (\d+) Sinister Jewel sockets?$/i;
+
+// How many of them each jewel of the build opens, by item id.
+function sinisterCounts(xml) {
+  const out = new Map();
+  for (const m of tagsOf(block(xml, 'Items')?.body, 'Item')) {
+    if (!m.body.includes('Sinister Jewel')) continue;
+    const count = parseItem(m.body)?.mods.flatMap((l) => RE_SINISTER.exec(l)?.[1] ?? [])[0];
+    if (count) out.set(numberOr(attrsOf(m.attrs).id, 0), Number(count));
+  }
+  return out;
+}
+
 // Jewel sockets of the tree: <Socket nodeId itemId/>. Sockets the character did not take are left out.
-function jewelsOf(body, nodes) {
+function jewelsOf(body, nodes, sinister) {
   const taken = new Set(nodes);
-  return [...String(body || '').matchAll(/<Socket\b([^<>]*?)\/?>/g)]
+  const filled = [...String(body || '').matchAll(/<Socket\b([^<>]*?)\/?>/g)]
     .map((m) => attrsOf(m[1]))
     .map((a) => ({ nodeId: numberOr(a.nodeId, 0), itemId: numberOr(a.itemId, 0) }))
-    .filter((j) => j.itemId && taken.has(j.nodeId));
+    .filter((j) => j.itemId);
+  const granted = filled.filter((j) => taken.has(j.nodeId)).reduce((most, j) => Math.max(most, sinister.get(j.itemId) ?? 0), 0);
+  const open = new Set([...taken, ...SINISTER_SOCKETS.slice(0, granted)]);
+  return filled.filter((j) => open.has(j.nodeId));
 }
 
 // PoB used other class numbers with these trees before it wrote classInternalId: there the class comes from the build's name.
@@ -150,6 +168,7 @@ function parseTreeSpecs(xml) {
   const tree = block(xml, 'Tree');
   if (!tree) return [];
   const activeId = numberOr(tree.attrs.activeSpec, 1);
+  const sinister = sinisterCounts(xml);
   return blocks(tree.body, 'Spec').map((s, i) => {
     const a = s.attrs;
     const nodes = nodeList(a.nodes);
@@ -161,7 +180,7 @@ function parseTreeSpecs(xml) {
       classId: numberOr(a.classInternalId, OLD_TREE.test(a.treeVersion) ? 0 : numberOr(a.classId, 0)),
       ascendClassId: numberOr(a.ascendClassId, 0),
       nodes,
-      jewels: jewelsOf(s.body, nodes),
+      jewels: jewelsOf(s.body, nodes, sinister),
       ...weaponSetsOf(s.body),
       ...attributesOf(s.body),
     };

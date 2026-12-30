@@ -11,7 +11,7 @@ import { WaystoneTradeService } from '../map-check/waystone-trade.service';
 import { siteErrorKey } from '../price-check/trade/site-error';
 import type { SelectOption } from '../ui/select.component';
 import { screenSlot, slotKey } from './gear-slots';
-import { DEFAULT_WEIGHTS, MAX_PAGES, PobUpgradeStore } from './pob-upgrade.store';
+import { DEFAULT_WEIGHTS, MAX_LEVEL, MAX_PAGES, MAX_SOCKETS, PobUpgradeStore } from './pob-upgrade.store';
 
 // Same limit as PoB2.
 const MAX_CONSTRAINTS = 5;
@@ -155,9 +155,12 @@ export class UpgradeSearchService {
   }
 
   statLabel(stat: string, fallback: string): string {
-    const key = 'pob.up.stat.' + stat;
+    // PoB2 repeats most numbers for the minions, with this in front of the name.
+    const own = stat.replace(/^Minion/, '');
+    const key = 'pob.up.stat.' + own;
     const t = this.i18n.t(key);
-    return t === key ? fallback : t;
+    if (t === key) return fallback;
+    return own === stat ? t : this.i18n.t('pob.up.stat.minion', { stat: t });
   }
 
   itemName(en: string): string {
@@ -430,6 +433,21 @@ export class UpgradeSearchService {
     const n = Math.round(Number(v));
     // Only an empty or invalid box means "all pages"; 0 is clamped to 1.
     this.fetchPages.set(Math.max(1, Math.min(MAX_PAGES, Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : MAX_PAGES)));
+  }
+
+  // Read when the player leaves the box: before that it may be empty or half typed.
+  typedPages(box: { value: string }): void {
+    this.setPages(box.value);
+    box.value = String(this.fetchPages());
+  }
+
+  // What the search would ignore or never find does not stay on screen.
+  tidyLimits(): void {
+    const whole = (v: number | null, max: number): number | null => (v !== null && v >= 0.5 ? Math.min(max, Math.round(v)) : null);
+    if ((this.maxPrice() ?? 0) <= 0) this.maxPrice.set(null);
+    if ((this.minWeight() ?? 0) < 0) this.minWeight.set(null);
+    this.maxLevel.set(whole(this.maxLevel(), MAX_LEVEL));
+    this.minSockets.set(whole(this.minSockets(), MAX_SOCKETS));
   }
 
   numOrNull(v: unknown): number | null {

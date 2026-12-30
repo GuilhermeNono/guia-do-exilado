@@ -159,6 +159,39 @@ const web = '../renderer/src/web/';
   t.same(await missing(2, 1), 'Força, Mana, Vida', 'meu personagem: outra classe vê os nomes comuns');
 }
 
+// ---------- My character: an item taken to another screen ----------
+{
+  const wand = (name) => ({ name, base: 'Attuned Wand', rarity: 'RARE', raw: 'Rarity: RARE\n' + name + '\nAttuned Wand' });
+  const stage = { groups: [], tree: null, items: [{ slot: 'weapon', ...wand('A') }, { slot: 'helmet', name: 'H', base: 'H', rarity: 'NORMAL' }], otherWeapons: [{ slotName: 'Weapon 1 Swap', item: wand('B') }] };
+  const went = [];
+  provide(Router, { navigate: (path, { queryParams }) => went.push([path[0], queryParams]) });
+  provide(CraftDataService, { pendingImport: { set: (raw) => went.push(raw) } });
+  provide(UpgraderGearService, { open: (...a) => went.push(a) });
+  const { MyCharacterComponent } = await import(web + 'my-character/my-character.component.ts');
+  const page = async (st) => {
+    bridge.character.stage = async () => st;
+    pending = [];
+    const c = new MyCharacterComponent();
+    await settle();
+    went.length = 0;
+    return c;
+  };
+  const weapon = (c) => c.worn().items.find((i) => i.slot === 'weapon');
+  const c = await page(stage);
+  c.craft(weapon(c));
+  t.same(went.splice(0), [wand('A').raw, ['/ferramentas', { tab: 'craft' }]], 'meu personagem: o item vai para o Craft com o texto dele');
+  c.better(weapon(c));
+  t.same(went.splice(0), [['weapon', 1], ['/upgrader', { sub: 'gear' }]], 'meu personagem: Achar um melhor abre com as armas 1');
+  c.switchWeapons(2);
+  c.craft(weapon(c));
+  c.better(weapon(c));
+  t.same(went.splice(0), [wand('B').raw, ['/ferramentas', { tab: 'craft' }], ['weapon', 2], ['/upgrader', { sub: 'gear' }]], 'meu personagem: com as armas 2 na tela, vai a arma 2 e o Upgrader abre nela');
+  const one = await page({ ...stage, otherWeapons: [] });
+  one.better(weapon(one));
+  t.same(went[0], ['weapon', 0], 'meu personagem: com um conjunto só, o Upgrader fica como está');
+  bridge.character.stage = async () => null;
+}
+
 // ---------- Alt+T: which stage opens ----------
 {
   provide(ConfigService, { config: () => ({ hotkeys: {}, tree: { pos: null } }) });

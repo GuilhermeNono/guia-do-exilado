@@ -317,9 +317,12 @@ class HostState {
   }
 }
 
+// PoB2 only knows the line without the tier; with it, it reads the "--------" as the base.
+const withoutTier = (text) => text.replace(/^(Unidentified) \(Tier \d+\)/m, '$1');
+
 function withCleanItems(params) {
   const out = { ...params };
-  for (const key of ['item_raw', 'baseline_item_raw']) if (out[key]) out[key] = withoutRanges(withoutWarning(out[key]));
+  for (const key of ['item_raw', 'baseline_item_raw']) if (out[key]) out[key] = withoutTier(withoutRanges(withoutWarning(out[key])));
   return out;
 }
 

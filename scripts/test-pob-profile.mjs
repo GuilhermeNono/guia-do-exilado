@@ -56,6 +56,7 @@ Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: null, PipeTr
 const web = '../renderer/src/web/';
 const { I18n } = await import(web + 'i18n/i18n.ts');
 const { PobService } = await import(web + 'background/pob.service.ts');
+const { pobInstallState } = await import(web + 'background/pob-install.ts');
 const { CompareOverlayComponent } = await import(web + 'compare/compare-overlay.component.ts');
 
 provide(ItemLangService, { isPt: () => false, translate: (text) => text });
@@ -284,6 +285,7 @@ function open(choices, lang = 'pt-BR') {
   await pob.discover(true);
   same(config().pob.pobPath, 'pob2', 'procurar o PoB2 não troca a pasta que você escolheu e funciona');
   same([await pob.setPobPath('errada'), config().pob.pobPath], [false, 'pob2'], 'pasta sem o PoB2 não é salva');
+  same([pob.validation()?.valid ?? null, pobInstallState(pob)], [null, 'ok'], 'e a pasta que funciona continua valendo');
   ok(pob.error() && !/engine/.test(pob.error()), `e a mensagem explica: "${pob.error()}"`);
   await pob.validatePath();
   await pob.discover(true);

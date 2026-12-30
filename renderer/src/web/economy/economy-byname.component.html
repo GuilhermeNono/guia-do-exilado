@@ -24,7 +24,7 @@
 } @else if (waiting() && typing()) {
   <p class="muted small">{{ 'eco2.loading' | t }}</p>
 } @else if (typing()) {
-  <p class="muted small">{{ (failed() ? 'eco2.upd.fail' : 'eco.none') | t }}</p>
+  <p class="muted small">{{ (failed() ? 'eco2.upd.fail' : noData() ? 'eco2.noData' : 'eco.none') | t }}</p>
 }
 
 @if (picked(); as p) {
@@ -88,6 +88,8 @@
     <p class="empty" role="status">{{ 'eco2.loading' | t }}</p>
   } @else if (failed()) {
     <p class="empty" role="status">{{ 'eco2.upd.fail' | t }}</p>
+  } @else if (noData()) {
+    <p class="empty" role="status">{{ 'eco2.noData' | t }}</p>
   } @else if (lists().length) {
     <div class="lists">
       @for (l of lists(); track l.label) {

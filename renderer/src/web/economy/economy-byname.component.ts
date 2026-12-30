@@ -48,7 +48,10 @@ export class EconomyBynameComponent implements OnInit {
   });
   private readonly loading = signal(true);
   protected readonly waiting = computed(() => this.loading() && !this.eco.unreachable());
-  protected readonly failed = computed(() => !this.waiting() && !Object.values(this.eco.data()).some((rows) => rows.length));
+  private readonly empty = computed(() => !this.waiting() && !Object.values(this.eco.data()).some((rows) => rows.length));
+  // Every category answered and none has a price: the league has no data, nothing failed.
+  protected readonly noData = computed(() => this.empty() && ALL_KINDS.every((k) => this.eco.data()[k]));
+  protected readonly failed = computed(() => this.empty() && !this.noData());
   private readonly bases = signal<string[]>([]);
 
   protected readonly watchOpen = signal(false);

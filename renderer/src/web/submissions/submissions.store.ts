@@ -59,6 +59,7 @@ export class SubmissionsStore {
   readonly queueError = signal('');
   private loadAgain = false;
   private queueAsked = 0;
+  private showing = 0;
   // Only decides whether the tab shows: every action is checked by the server.
   readonly owner = signal(loadOwner());
   // Key of the action running (one at a time).
@@ -167,8 +168,10 @@ export class SubmissionsStore {
     // Sending removes the draft, so one still here was never sent.
     const saved = this.savedOf(key);
     if (saved) return this.show(item.kind, saved);
+    const mine = ++this.showing;
     const r = await this.act(`edit:${item.id}`, bridge.content.open(item.id));
-    if (r) this.show(item.kind, { key, id: item.id, body: r.body, images: Object.fromEntries(r.images.map((i) => [i.hash, i.data])), message: '', savedAt: 0 });
+    // Another text was opened meanwhile: it stays.
+    if (r && mine === this.showing) this.show(item.kind, { key, id: item.id, body: r.body, images: Object.fromEntries(r.images.map((i) => [i.hash, i.data])), message: '', savedAt: 0 });
   }
 
   // The open one first: it is ahead of the disk, or the disk refused it.
@@ -186,7 +189,13 @@ export class SubmissionsStore {
     this.show(kind, orphan ? { ...now, id: null } : now);
   }
 
+  // The player went to another tab: a text still being opened must not pull them back.
+  leave(): void {
+    this.showing++;
+  }
+
   private show(kind: ContentKind, d: SavedDraft): void {
+    this.showing++;
     this.flush();
     if (this.draft() !== d) this.draftSaved.set('saved');
     this.draft.set(d);

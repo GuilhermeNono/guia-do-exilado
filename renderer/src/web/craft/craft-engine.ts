@@ -291,7 +291,8 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
   if (omens.filter(isLord).length > 1) return fail('craft.err.oneLord');
   if (mat.action === 'architect') return architect(src, data, rnd);
   if (mat.action === 'sacrifice') return sacrifice(src, data, rnd);
-  if (src.corrupted) return fail('craft.err.corrupted');
+  // Runes, Soul Cores and Idols still go into the empty sockets of a corrupted item.
+  if (src.corrupted && mat.action !== 'socket') return fail('craft.err.corrupted');
   if (src.sanctified) return fail('craft.err.sanctified');
   const item = clone(src);
   const added: CraftMod[] = [];

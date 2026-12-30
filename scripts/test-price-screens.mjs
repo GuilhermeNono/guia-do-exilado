@@ -62,6 +62,7 @@ const parts = {
 installTsHarness({
   virtual: {
     '../background/bridge': { bridge },
+    '../../background/bridge': { bridge },
     '../background/config.service': { ConfigService },
     '../background/data.service': { DataService },
     '../background/icons.service': { IconsService },
@@ -87,7 +88,8 @@ const { ElementRef, inject } = await import('@angular/core');
 const names = signal('');
 provide(ElementRef, {});
 provide(ConfigService, { config: () => ({ price: { listing: 'securable', bestMods: false }, itemInfo: {} }) });
-provide(DataService, { namesMode: names });
+const CLASSES_PT = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer/public/data/names-pt.json'), 'utf8')).classes;
+provide(DataService, { namesMode: names, ptName: (en) => CLASSES_PT[en] });
 for (const service of [FollowArtService, FollowGemData, IconsService, ItemArtService]) provide(service, { load: async () => undefined });
 provide(MapInfoService, {});
 provide(I18n, { t: (k) => k, locale: () => 'pt-BR' });
@@ -152,6 +154,24 @@ const openItemWindow = async (language) => {
   t.same(chips(), ['ilvl'], 'o item seguinte mostra só os filtros dele');
 }
 
+// ---------- Typing in a number field ----------
+{
+  const sent = [];
+  const { NumFieldComponent } = await import(web + 'price-check/filters/num-field.component.ts');
+  const typed = (value, text, limits = {}) => {
+    const field = new NumFieldComponent();
+    field.valueChange = { emit: (v) => sent.push(v) };
+    field.value.set(value);
+    for (const [k, v] of Object.entries(limits)) field[k].set(v);
+    const el = { value: text };
+    field.commit({ target: el });
+    return [el.value, sent.pop()];
+  };
+  t.same([typed(30, '999', { ceil: 30 }), typed(0, '-5', { ceil: 30 }), typed(20, '25', { ceil: 30 })], [['30', 30], ['0', 0], ['25', 25]], 'qualidade: valor impossível volta para o limite no campo');
+  t.same(typed(20, '', { ceil: 30, cleared: 20 }), ['20', null], 'qualidade: apagar volta para a do item');
+  t.same([typed(1, '999'), typed(1, '-5', { floor: -9999 }), typed(1, ''), typed(1, 'x')], [['999', 999], ['-5', -5], ['', null], ['1', undefined]], 'os outros campos continuam livres');
+}
+
 // ---------- Portuguese lists ready before the first item ----------
 {
   start('pt');
@@ -160,6 +180,7 @@ const openItemWindow = async (language) => {
   t.same(indexes, 1, 'preço: o índice das listas é feito com a janela escondida, e não na primeira consulta');
   t.same(inject(GameTextService).stat('+50 to maximum Life', LIFE), '+50 de vida máxima', 'preço: as linhas já saem em português na primeira consulta');
   t.same(indexes, 1, 'preço: e é feito uma vez só');
+  t.same(['Quarterstaff', 'Staff', 'Focus', 'Boot'].map((n) => inject(GameTextService).name(n)), ['Bastões', 'Cajados', 'Focos', 'Botas'], 'preço: categoria em português, também nas de plural irregular');
   start('en');
   new PriceCheckComponent();
   await settle();

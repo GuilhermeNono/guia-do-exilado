@@ -198,7 +198,9 @@ function pobToGameText(raw: string, data: CraftClassData): string {
   const at = lines.findIndex((l) => /^Implicits: \d/.test(l));
   const count = at < 0 ? 0 : Number(/\d+/.exec(lines[at])![0]);
   const after = at < 0 ? [] : lines.slice(at + 1);
-  const fixed = after.slice(0, count).map(readLine).filter((l) => !l.tags.includes('{rune}'));
+  const isRune = (l: Line): boolean => l.tags.includes('{rune}');
+  const own = after.slice(0, count).map(readLine);
+  const fixed = own.filter((l) => !isRune(l));
   const isEnchant = (l: Line): boolean => l.tags.includes('{enchant}');
   const implicits = fixed.filter((l) => !isEnchant(l));
   const enchantRows = byText((add) => add(sourcesOf(data, true), ''));
@@ -208,6 +210,7 @@ function pobToGameText(raw: string, data: CraftClassData): string {
     [`Item Class: ${data.title.en}`, `Rarity: ${rarity[0].toUpperCase()}${rarity.slice(1)}`, ...(rarity === 'rare' ? [lines[1]] : []), base.name].join('\n'),
     field('Sockets') && `Sockets: ${field('Sockets')}`,
     `Item Level: ${field('Item Level') || 82}`,
+    own.filter(isRune).map((l) => `${l.text} (rune)`).join('\n'),
     fixed.filter(isEnchant).map((l) => enchantText(l, enchantRows)).join('\n'),
     implicits.map((l) => `{ Implicit Modifier }\n${l.text}`).join('\n'),
     mods.map((m) => modText(m, tiers)).join('\n'),

@@ -18,7 +18,17 @@ installTsHarness({
     '../background/data.service': { DataService },
     '../background/icons.service': { IconsService },
     '../builds/builds.service': { BuildsService },
-    '../i18n/i18n': { I18n },
+    '../i18n/i18n': { I18n, TPipe: null },
+    '@angular/router': { ActivatedRoute: class {}, RouterLink: null, Router: class {} },
+    '../ui/modal.component': { ModalComponent: null },
+    './block-editor.component': { BlockEditorComponent: null },
+    './build-editor.component': { BuildEditorComponent: null },
+    './content-card.component': { ContentCardComponent: null },
+    './guide-view.component': { GuideViewComponent: null },
+    './lang-bar.component': { LangBarComponent: null },
+    './review-queue.component': { ReviewQueueComponent: null },
+    './submissions-mine.component': { SubmissionsMineComponent: null },
+    '../ui/page-head.component': { PageHeadComponent: null },
     '../submissions/content-feed.service': { ContentFeedService },
     './content-feed.service': { ContentFeedService },
     './guides-index': { guidesFor: () => [GUIDE_INSIDE] },
@@ -26,6 +36,7 @@ installTsHarness({
 });
 const GUIDE_INSIDE = { id: 'g', title: 'De dentro', category: 'farm', level: 'iniciante', desc: '', creator: 'z', readMin: 1, about: [], chapters: [1, 2, 3].map((n) => ({ id: 'c' + n, title: 'C' + n, blocks: [{ t: 'p', text: 'de dentro' }] })) };
 const { signal, flush } = useAngularSignals();
+Object.assign(globalThis.__harnessModules['@angular/core'], { OnInit: null });
 globalThis.localStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 const { isEmptyStep, nextStep, pagesOf, partsOf, raisedBlock, searchesOf, sectionsOf, stepNumber, withStep, withoutBlock } = await import('../renderer/src/web/guides/guide-layout.ts');
 const { blankPart, followed, movedBlock, unevenChapter, untranslated } = await import('../renderer/src/web/submissions/content-blocks.ts');
@@ -228,6 +239,21 @@ await new Promise((r) => setTimeout(r, 20));
 assert.deepEqual(['Orb of Chance', 'Light', 'Headhunter', 'nada', 'constructor', '__proto__', 'toString', 'valueOf'].map((n) => icons.item(n)), ['chance.png', 'light.png', 'hh.png', '', '', '', '', '']);
 assert.equal(icons.icon('constructor'), '');
 
+// The prices did not come: the next visit asks again, and what was found stays.
+const orb = { ok: true, data: { lines: { a: { name: 'Mirror of Kalandra', value: 1, image: 'https://web.poecdn.com/m.png' } } } };
+const visit = async (leagues, ninja) => {
+  let asked = 0;
+  bridge.price = { leagues: async () => (asked++, leagues), ninja };
+  icons.load();
+  await new Promise((r) => setTimeout(r, 20));
+  return [asked, icons.icon('Mirror of Kalandra') !== ''];
+};
+const LEAGUE = { ok: true, data: { suggested: 'x' } };
+assert.deepEqual(await visit(LEAGUE, async (_l, kind) => (kind === 'Currency' ? orb : { ok: false })), [1, true], 'imagens dos preços: falhou antes, tenta de novo');
+assert.deepEqual(await visit(LEAGUE, async (_l, kind) => (kind === 'Currency' ? { ok: false } : { ok: true, data: { lines: {} } })), [1, true], 'imagens dos preços: faltou uma parte, tenta de novo sem perder o que tinha');
+assert.deepEqual(await visit(LEAGUE, async () => orb), [1, true]);
+assert.deepEqual(await visit(LEAGUE, async () => orb), [0, true], 'imagens dos preços: carregou, não pergunta mais');
+
 // Two clicks on "Send": one send.
 provide(ContentFeedService, { ...feed, newest: () => 0, load: async () => true });
 const answers = [];
@@ -251,6 +277,42 @@ answers[1]({ ok: false, code: 'offline', error: 'x' });
 await third;
 void store.send();
 assert.equal(answers.length, 3, 'depois de uma falha também');
+
+// Sending with a part left empty: the send box holds it, "Show" goes to that part, and refreshing takes an old warning off.
+const { SendBoxComponent } = await import('../renderer/src/web/submissions/send-box.component.ts');
+const { GuideEditorComponent } = await import('../renderer/src/web/submissions/guide-editor.component.ts');
+const { ContentShellComponent } = await import('../renderer/src/web/submissions/content-shell.component.ts');
+provide(SubmissionsStore, store);
+provide(I18n, { t: (k, v) => [k, ...Object.values(v ?? {})].join(' '), lang: () => 'pt-BR' });
+bridge.content.check = async () => '';
+const box = new SendBoxComponent();
+const checkOf = async (blocks) => {
+  store.draft.set({ ...draft, body: { ...draft.body, chapters: [{ title: 'x', intro: '', blocks }] } });
+  flush();
+  const waiting = box.checked();
+  await new Promise((r) => setTimeout(r, 350));
+  return [waiting, box.checked(), box.where(), box.problem()];
+};
+const table = (cell) => ({ t: 'table', head: [cell], rows: [[cell]] });
+assert.deepEqual(await checkOf([p('texto'), table('')]), [false, true, 'block:1:2', 'content.fix.block 1 2'], 'tabela vazia: o envio fica preso e diz qual parte é');
+assert.deepEqual(await checkOf([p('1. ')]), [false, true, 'block:1:1', 'content.fix.block 1 1'], 'passo vazio: o envio fica preso');
+assert.deepEqual(await checkOf([p('texto'), table('b')]), [false, true, '', ''], 'tudo preenchido: pode enviar');
+assert.match(fs.readFileSync(path.join(ROOT, 'renderer/src/web/submissions/send-box.component.ts'), 'utf8'), /\[disabled\]="!checked\(\) \|\| !!where\(\)/);
+
+const page = [['chip', 'bad'], ['blk'], ['blk', 'bad']].map((names) => ({ names, scrollIntoView: () => went.push(names.join(' ')) }));
+const went = [];
+globalThis.document = { querySelector: (sel) => page.find((el) => sel.split(' ').at(-1).split('.').filter(Boolean).every((n) => el.names.includes(n))) ?? null };
+GuideEditorComponent.prototype.goFix.call({ whole: () => ({ lang: 'pt-BR' }), writing: signal(''), badBlock: signal(''), store }, 'block:1:3');
+await new Promise((r) => setTimeout(r, 5));
+assert.deepEqual(went, ['blk bad'], 'Mostrar vai até a parte com problema, e não até o botão Evite de um Aviso');
+
+for (const [view, load] of [['queue', 'loadQueue'], ['mine', 'load']]) {
+  const note = signal({ text: 'o envio mudou', bad: true });
+  const shell = { view: () => view, store: { note, [load]: async () => undefined }, now: signal(0), resting: signal(false) };
+  await ContentShellComponent.prototype.refresh.call(shell);
+  clearTimeout(shell.rest);
+  assert.equal(note(), null, `atualizar (${view}): o aviso antigo sai`);
+}
 
 // A word longer than the preview goes to the next line, as in the guide itself.
 for (const f of ['guides/guide-chapter.component.scss', 'submissions/guide-view.component.ts']) assert.match(fs.readFileSync(path.join(ROOT, 'renderer/src/web', f), 'utf8'), /:host \{[^}]*overflow-wrap: anywhere;/, f);

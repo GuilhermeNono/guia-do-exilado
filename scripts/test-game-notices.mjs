@@ -141,7 +141,7 @@ let castles = [];
   shared.trade = { liveBlockedUntil: () => 0, data: async () => ({ static: [] }), fetchListings };
   shared.config = { live: { card: true } };
   shared.gameMissing = false;
-  const live = load('trade/trade-live-ipc.cjs', ['trade/trade.cjs', 'trade/trade-live.cjs', 'trade/trade-site.cjs', 'trade/request-item.cjs', 'app/security.cjs'], {
+  const live = load('trade/trade-live-ipc.cjs', ['trade/trade.cjs', 'trade/rate-gate.cjs', 'trade/trade-live.cjs', 'trade/trade-site.cjs', 'trade/request-item.cjs', 'app/security.cjs'], {
     'trade/trade-auth.cjs': { canSign: async () => true, authSession: () => ({ cookies: { get: async () => [] }, getUserAgent: () => 'x' }) },
     'windowing/live-window.cjs': {
       updateLive: ({ rows, warnings }, opts) => Object.assign(card, { rows: rows.length, warnings: warnings.length, shown: card.shown + (opts?.show ? 1 : 0) }),

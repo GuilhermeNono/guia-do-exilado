@@ -9,6 +9,8 @@ export interface ImportResult {
   item: CraftItem;
   // Explicit modifiers that matched no row of this class (left out of the item).
   missed: number;
+  // Runes and anointments of the copied item, which the simulator leaves out too.
+  left: number;
   // How far the base is from the copied item (0 = the same).
   off: number;
 }
@@ -122,6 +124,18 @@ function baseOff(p: ParsedItem, b: CraftBase): number {
   return wrong * 100 + [...props].filter(([k, v]) => shown.has(k) && shown.get(k) !== v).length;
 }
 
+// The rolls the copied item has on the ranges of its base; without one of them the card shows the ranges.
+function implicitRolls(p: ParsedItem, b: CraftBase): number[] | undefined {
+  const own = p.mods.filter((m) => m.kind === 'implicit').flatMap((m) => m.lines.map((l) => ({ ...m, lines: [l] })));
+  const vals = b.implicit.flatMap((line) => {
+    const slots = [...line.matchAll(SLOT)];
+    const mine = own.find((m) => bare(lineText(m.lines[0])) === bare(line));
+    const all = mine ? numbersIn(mine) : [];
+    return slots.flatMap((s, i) => (s[1] === undefined ? [] : [all[i]]));
+  });
+  return vals.length && vals.every((v) => v !== undefined) ? vals : undefined;
+}
+
 // Builds the simulator item from a copied item: base, item level, rarity, sockets and every modifier found in the class data.
 export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | null {
   const [base] = cls.bases.filter((b) => b.name === p.base).sort((a, b) => baseOff(p, a) - baseOff(p, b));
@@ -157,11 +171,14 @@ export function importItem(p: ParsedItem, cls: CraftClassData): ImportResult | n
     }
     mods.push(toMod(m, row, mods));
   }
+  const left = p.mods.filter((m) => m.kind === 'rune' || m.kind === 'enchant').length - enchants.length;
+  const implicitVals = implicitRolls(p, base);
   const sockets = Math.max((p.sockets ?? '').split(/\s+/).filter(Boolean).length, 0) || defaultSockets(data);
   const magicFits = mods.length <= 2 && ([1, 2] as const).every((g) => mods.filter((x) => x.row.gen === g).length <= 1);
   return {
-    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, ...(enchants.length ? { enchants } : {}), sanctified: p.sanctified || undefined },
+    item: { slug: data.slug, base, ilvl, rarity: rarity === 'magic' && !magicFits ? 'rare' : rarity, mods, sockets, socketed: [], cap, corrupted: p.corrupted || undefined, ...(enchants.length ? { enchants } : {}), ...(implicitVals ? { implicitVals } : {}), sanctified: p.sanctified || undefined },
     missed,
+    left,
     off: baseOff(p, base),
   };
 }

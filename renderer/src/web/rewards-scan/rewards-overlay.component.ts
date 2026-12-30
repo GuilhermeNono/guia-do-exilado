@@ -88,9 +88,12 @@ export class RewardsOverlayComponent implements OnDestroy {
   private readonly gemAsked = new Map<string, number>();
   private gemRun: Promise<void> = Promise.resolve();
   protected readonly loading = signal(false);
+  protected readonly noPrices = signal(false);
   private readonly rewardsReady: Promise<void>;
   private seq = 0;
   private pricesLeague = '';
+  // League chosen in the settings when the prices came.
+  private pricesChoice = '';
   private shown = 0;
   private subs: (() => void)[] = [];
 
@@ -196,6 +199,7 @@ export class RewardsOverlayComponent implements OnDestroy {
     this.choices.set(null);
     this.base.set('');
     this.uniques.set([]);
+    this.noPrices.set(false);
     this.naming.set(p.kind === 'ritual');
     this.scan.set(p);
     // Two frames: the first draws this payload, the second only comes after it is on screen.
@@ -311,19 +315,20 @@ export class RewardsOverlayComponent implements OnDestroy {
       return '';
     }
     this.loading.set(true);
+    this.noPrices.set(false);
     try {
       const l = await bridge.price.leagues();
-      if (!l.ok || my !== this.seq) return '';
+      if (my !== this.seq) return '';
       const chosen = this.cfg.config().price.league;
+      if (!l.ok) {
+        if (chosen !== this.pricesChoice) this.dropPrices('');
+        this.noPrices.set(true);
+        return '';
+      }
       const league = chosen && l.data.list.some((x) => x.id === chosen) ? chosen : l.data.suggested;
       // Another league: the old prices would point at the wrong reward until the new ones arrive.
-      if (league !== this.pricesLeague) {
-        this.prices.set(new Map());
-        this.exPerDiv.set(null);
-        this.gemAsked.clear();
-        this.gemPrices.set(new Map());
-      }
-      this.pricesLeague = league;
+      if (league !== this.pricesLeague) this.dropPrices(league);
+      this.pricesChoice = chosen;
       const pages = [...new Set(['Currency', ...wanted])];
       const answers = await Promise.all(pages.map((page) => bridge.price.ninja(league, page)));
       if (my !== this.seq) return '';
@@ -333,11 +338,21 @@ export class RewardsOverlayComponent implements OnDestroy {
         if (Number.isFinite(r.data.rates['exalted'])) this.exPerDiv.set(r.data.rates['exalted']);
         for (const line of Object.values(r.data.lines)) addPrice(map, { name: line.name, base: line.base, div: line.value, image: ninjaImage(line.image ?? '') });
       }
-      this.prices.set(map);
+      const failed = answers.some((r) => !r.ok);
+      this.noPrices.set(failed);
+      this.prices.update((old) => (failed ? new Map([...old, ...map]) : map));
       return answers[0].ok && answers[0].data ? league : '';
     } finally {
       if (my === this.seq) this.loading.set(false);
     }
+  }
+
+  private dropPrices(league: string): void {
+    this.pricesLeague = league;
+    this.prices.set(new Map());
+    this.exPerDiv.set(null);
+    this.gemAsked.clear();
+    this.gemPrices.set(new Map());
   }
 
   protected pending(r: RemnantRow): boolean {

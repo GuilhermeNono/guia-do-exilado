@@ -7,7 +7,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { mock } from 'node:test';
-import { ROOT, collector, requireMain } from './fixtures/test-harness.mjs';
+import { ROOT, collector, installTsHarness, provide, requireMain } from './fixtures/test-harness.mjs';
 
 const { ok, same, done } = collector('leitura do stash');
 const require = createRequire(import.meta.url);
@@ -74,9 +74,9 @@ function openApp(lang = 'pt-BR') {
   told = [];
   page = Object.assign(new EventEmitter(), { heard: [] });
   const electron = { app: { getPath: () => userData }, ipcMain: { handle: (c, fn) => (handlers[c] = fn), on: (c, fn) => (handlers[c] = fn) } };
-  const real = ['app/shared.cjs', 'app/lang.cjs', 'host-files/store.cjs', 'patrimony/patrimony.cjs', 'patrimony/tracked-stash.cjs', 'patrimony/patrimony-store.cjs', 'patrimony/stash-source.cjs', 'trade/league.cjs'];
+  const real = ['app/shared.cjs', 'app/lang.cjs', 'host-files/store.cjs', 'patrimony/patrimony.cjs', 'patrimony/tracked-stash.cjs', 'patrimony/patrimony-store.cjs', 'patrimony/stash-source.cjs', 'trade/league.cjs', 'trade/rate-gate.cjs'];
   const stubs = {
-    'windowing/overlays.cjs': { send: (_win, _channel, progress) => page.heard.push(progress.stage) },
+    'windowing/overlays.cjs': { send: (_win, _channel, progress) => (page.heard.push(progress.stage), page.show?.(progress)) },
     'host-files/store-problem.cjs': { report: (p) => told.push(p.kind) },
   };
   requireMain('patrimony/patrimony-ipc.cjs', { electron, real, stubs }).registerPatrimonyIpc();
@@ -239,5 +239,42 @@ site.stash[ME].push(...Array.from({ length: 27 }, (_, i) => ['Divine Orb', 1, `A
   openApp();
   shared.config.price = { accountName: 'Baús#3333', league: 'Standard' };
   same(total(await ask('state')), 9, 'e continua lá depois de reabrir o app');
+}
+
+// ---------- Another account in the middle of a reading ----------
+// With the screen's own service.
+{
+  const outra = 'Outra#9999';
+  class I18n {}
+  let release;
+  site.stash[outra] = [['Divine Orb', 9, 'Dela']];
+  installTsHarness({
+    virtual: {
+      '../background/bridge': { bridge: { patrimony: { state: () => ask('state'), refresh: () => ask('refresh'), cancel: () => handlers['patrimony:cancel']({}), onProgress: (cb) => (page.show = cb) }, stashSetup: { onState: () => {}, state: async () => null } } },
+      '../i18n/i18n': { I18n },
+    },
+  });
+  provide(I18n, { t: (key) => key });
+  const { PatrimonyService } = await import('../renderer/src/web/patrimony/patrimony.service.ts');
+  shared.config.price = { accountName: ME, league: 'Standard' };
+  const svc = new PatrimonyService();
+  await svc.load();
+  const seen = () => [svc.state().account, svc.reading(), svc.progress()?.stage ?? null, svc.error()];
+  mock.timers.tick(31 * MINUTE);
+  site.asked.length = 0;
+  site.before = () => new Promise((resolve) => (release = resolve));
+  const old = svc.update();
+  await settle();
+  same(seen(), [ME, true, 'search', ''], 'lendo: a tela mostra a leitura da conta');
+  shared.config.price.accountName = outra;
+  await svc.load();
+  same(seen(), [outra, false, null, ''], 'trocou de conta no meio: a leitura da outra some da tela');
+  const mine = svc.update();
+  await settle();
+  same(seen(), [outra, true, null, ''], 'e Atualizar já vale para a conta nova');
+  site.before = () => {};
+  release();
+  await Promise.all([old, mine]);
+  same([seen(), site.asked.filter((k) => k === 'troca').length, svc.state().saved?.items.map((i) => [i.name, i.qty])], [[outra, false, null, ''], 2, [['Divine Orb', 9]]], 'a leitura antiga parou no pedido em que estava, sem aviso dela, e a nova leu a conta nova');
 }
 done();

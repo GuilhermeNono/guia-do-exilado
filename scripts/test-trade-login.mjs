@@ -117,7 +117,7 @@ function openApp(lang = 'pt-BR') {
     BrowserWindow,
   };
   const trade = ['trade-ipc', 'trade', 'trade-auth', 'trade-site', 'trade-live', 'request-item'].map((name) => `trade/${name}.cjs`);
-  const real = ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs', ...trade];
+  const real = ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs', 'host-files/store.cjs', 'trade/rate-gate.cjs', ...trade];
   const stubs = { 'trade/trade-check-window.cjs': { siteSession: () => ({ fetch: (url) => answer(url, '') }), siteUserAgent: () => 'x' } };
   live = requireMain('trade/trade-live-ipc.cjs', { electron, real, stubs });
   require('../main/src/trade/trade-ipc.cjs').registerTradeIpc();

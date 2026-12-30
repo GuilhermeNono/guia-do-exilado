@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
-import { SelectComponent, SelectOption } from '../ui/select.component';
+import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { CraftDataService } from './craft-data.service';
-import { CATEGORIES, CraftCategory, baseHint, categoryOf, isBound, maxSockets } from './craft-engine';
+import { CATEGORIES, type CraftCategory, baseHint, categoryOf, maxSockets } from './craft-engine';
 import { CraftState, shownRange } from './craft.state';
 
 @Component({
@@ -74,12 +74,12 @@ export class CraftSetupComponent {
     if (it) this.state.item.set({ ...it, ilvl: n });
   }
 
+  // Not in the history: it can't take away a socket that has something in it.
   protected setSockets(field: HTMLInputElement): void {
     const it = this.state.item();
     if (!it) return;
-    const bound = it.socketed.filter(isBound).length;
-    const n = Math.max(bound, Math.min(this.socketMax(), Math.round(Number(field.value)) || 0));
+    const n = Math.max(it.socketed.length, Math.min(this.socketMax(), Math.round(Number(field.value)) || 0));
     field.value = String(n);
-    this.state.item.set({ ...it, sockets: n, socketed: [...it.socketed.filter(isBound), ...it.socketed.filter((s) => !isBound(s))].slice(0, n) });
+    this.state.item.set({ ...it, sockets: n });
   }
 }

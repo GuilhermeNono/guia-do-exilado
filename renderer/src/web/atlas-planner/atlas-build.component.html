@@ -6,6 +6,7 @@
 </div>
 
 <input
+  #box
   class="float search"
   type="search"
   [value]="store.search()"
@@ -16,7 +17,7 @@
 @if (results(); as found) {
   <div class="float results" role="group" [attr.aria-label]="'atlas.search.results' | t">
     @for (r of found; track r.id) {
-      <button type="button" [class.on]="r.taken" [attr.aria-pressed]="r.taken" (pointerenter)="store.pointed.set({ id: r.id })" (pointerleave)="store.hoveredNodeId.set(null)" (focus)="store.pointed.set({ id: r.id })" (blur)="store.hoveredNodeId.set(null)" (click)="store.clickNode(r.id)">{{ r.name }}</button>
+      <button type="button" [class.on]="r.taken" [attr.aria-pressed]="r.taken" (pointerenter)="store.pointed.set({ id: r.id })" (pointerleave)="store.hoveredNodeId.set(null)" (focus)="store.pointed.set({ id: r.id })" (blur)="store.hoveredNodeId.set(null)" (click)="pick(r.id, box)">{{ r.name }}</button>
     } @empty {
       <p role="status">{{ 'atlas.search.none' | t }}</p>
     }

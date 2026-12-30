@@ -256,6 +256,29 @@ mock.timers.tick(8_000);
   same([same1.data.changed, (await ask('follow:refresh')).code, requests], [false, 'wait', 0], 'atualizar: diz que nada mudou, e o clique logo depois não vai ao site');
   mock.timers.tick(30_000);
   same((await ask('follow:refresh')).data?.changed, true, 'atualizar 30 segundos depois: o personagem mudou');
+
+  // PoB2 or the antivirus holding a file for the whole click.
+  const rename = fs.renameSync;
+  const hold = (file) => mock.method(fs, 'renameSync', (from, to) => {
+    if (to === file) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return rename(from, to);
+  });
+  const before = (await ask('follow:active')).data;
+  const record = path.join(userData, 'follow', `${before.id}.json`);
+  sites[NINJA] = character(pob(['Personagem novo'], 300));
+  mock.timers.tick(30_000);
+  changes();
+  let held = hold(before.pob.xmlPath);
+  const refused = await ask('follow:refresh');
+  held.mock.restore();
+  same([refused.ok, refused.code, changes(), (await ask('follow:active')).data], [false, 'not-saved', [], before], 'atualizar com o arquivo do PoB preso: diz que não gravou, e a build fica como estava');
+  mock.timers.tick(30_000);
+  same((await ask('follow:refresh')).data?.changed, true, 'arquivo solto: atualizar grava');
+
+  held = hold(record);
+  const codes = [(await ask('follow:stage-level', '1', 40)).code, (await ask('follow:stage-skip', '1', false)).code, (await ask('follow:import', NINJA)).code];
+  held.mock.restore();
+  same(codes, ['not-saved', 'not-saved', 'not-saved'], 'arquivo da build preso: diz que não gravou, e não que o link está errado');
 }
 
 // ---------- Change build > saved builds ----------

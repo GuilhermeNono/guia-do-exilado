@@ -70,6 +70,8 @@ export class LogWatcherService {
   // The session (see character-pick): from a login line, or the app opening, to the next one.
   private leveled = false;
   private picked = false;
+  // Who leveled before that choice: still the one playing, whatever the screen shows.
+  private playing = '';
   private inARow = { name: '', times: 0 };
   rankOf: (name: string) => number = () => 0;
   // Seen leveling here before: the player's other character, or a friend from an older session (they cannot be told apart).
@@ -152,6 +154,7 @@ export class LogWatcherService {
     this.seeded = false;
     this.newSession(true);
     this.leveled = s.leveled;
+    this.playing = s.playing;
     if (s.playing) this.inARow = { name: s.playing, times: 1 };
     this.show(c);
   }
@@ -169,13 +172,16 @@ export class LogWatcherService {
   // player's only in the campaign: with the app just opened, or where a new character starts.
   private isOwnDeath(name: string): boolean {
     if (!this.character() || name === this.character()) return true;
-    if (this.leveled || this.picked) return false;
+    if (this.leveled) return false;
+    // A friend may have taken the screen before the choice.
+    if (this.picked) return name === this.playing && this.isOwn(name);
     return this.seeded ? this.isKnown(name) || (this.areaLevel() ?? 0) < MAP_LEVEL : this.isOwn(name) || this.areaId() === 'g1_1';
   }
 
   private newSession(picked: boolean): void {
     this.leveled = false;
     this.picked = picked;
+    this.playing = '';
     this.inARow = { name: '', times: 0 };
   }
 

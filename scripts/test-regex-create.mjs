@@ -58,6 +58,20 @@ const vendor = new RegexVendorCreateComponent();
   playIn('en');
 }
 
+// ---------- Movement speed is named in the game's language, like the other modifiers ----------
+{
+  state.moveSpeed.set(30);
+  state.toggleOption('defmods', 'life');
+  const shown = () => [vendor.chips().map((c) => c.name), vendor.suggestedName()];
+  const en = shown();
+  playIn('pt');
+  same([en, shown()], [
+    [['Boots', 'Movement Speed ≥ 30%', 'Maximum Life'], 'Boots — Movement Speed ≥ 30% + Maximum Life'],
+    [['Botas', 'Velocidade de movimento ≥ 30%', 'Vida máxima'], 'Botas — Velocidade de movimento ≥ 30% + Vida máxima'],
+  ], 'vendedor: velocidade de movimento sai no idioma do jogo');
+  playIn('en');
+}
+
 // ---------- Copy and "Save", the same on both Create screens ----------
 const builders = {
   Vendedor: { c: vendor, done: state.done, name: state.saveName, pick: (n) => state.toggleClass(['boots', 'gloves', 'belts', 'rings'][n]), clear: () => state.resetVendor() },

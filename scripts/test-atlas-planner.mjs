@@ -15,7 +15,10 @@ installTsHarness({
     '../background/bridge': { bridge },
     '../background/config.service': { ConfigService },
     '../background/data.service': { DataService },
-    '../i18n/i18n': { I18n },
+    '../i18n/i18n': { I18n, TPipe: class {} },
+    './atlas-canvas.component': { AtlasCanvasComponent: class {}, Insets: class {} },
+    './atlas-medal.component': { AtlasMedalComponent: class {} },
+    './atlas-panel.component': { AtlasPanelComponent: class {} },
   },
 });
 const { signal } = useAngularSignals();
@@ -572,6 +575,40 @@ const SHORTER_IN_PT = new Set(['Lord of the Pit']);
       if (tree.group === 'genesis' && n.kind !== 'start' && !/Womb$/.test(n.name)) ok(fs.existsSync(`renderer/public/art/atlas/${n.pic}.webp`), `${tree.id}: imagem de ${n.name}`);
     }
   }
+}
+
+// The search list closes when a node is picked and when the screen is left.
+{
+  transpileTs();
+  const core = globalThis.__harnessModules['@angular/core'];
+  const { AtlasStore } = await import('../renderer/src/web/atlas-planner/atlas.store.ts');
+  const { AtlasBuildComponent } = await import('../renderer/src/web/atlas-planner/atlas-build.component.ts');
+  const store = new AtlasStore();
+  store.dataset.set(dataset);
+  store.selectTree('breach');
+  const leaving = [];
+  const savedObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  provide(AtlasStore, store);
+  provide(core.ElementRef, { nativeElement: { clientWidth: 1300 } });
+  provide(core.DestroyRef, { onDestroy: (fn) => leaving.push(fn) });
+  const screen = new AtlasBuildComponent();
+  const type = (value) => screen.search({ target: { value } });
+  const node = treesById.get('breach').nodes.find((n) => n.kind !== 'start' && !n.choices?.length);
+  const box = { focused: 0, focus() { this.focused++; store.hoveredNodeId.set(null); } };
+  type(node.name);
+  ok(screen.results().some((r) => r.id === node.id), 'busca: o ponto aparece na lista');
+  screen.pick(node.id, box);
+  ok(store.activeAlloc().nodes.includes(node.id), 'busca: clicar no resultado pega o ponto');
+  same([store.search(), screen.results(), box.focused], ['', null, 1], 'busca: escolher fecha a lista e volta para o campo');
+  same(store.hoveredNodeId(), node.id, 'busca: o ponto escolhido continua em destaque na árvore');
+  type(node.name);
+  leaving.forEach((fn) => fn());
+  same(store.search(), '', 'busca: sair da tela apaga o texto');
+  globalThis.ResizeObserver = savedObserver;
 }
 
 // The light over the tree rests when the window is left, even if the mouse was over it.

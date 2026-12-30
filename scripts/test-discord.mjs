@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import net from 'node:net';
 import { createRequire } from 'node:module';
+import { ROOT, installTsHarness, provide, requireMain } from './fixtures/test-harness.mjs';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
 import { buildPresence, classImage, findHero } from '../renderer/src/web/background/discord-presence.ts';
 
 const require = createRequire(import.meta.url);
@@ -165,6 +167,152 @@ assert.match(DISCORD_APP_ID, /^\d{17,20}$/);
   await assert.rejects(connectDiscord('bad', {}, [path]), { code: 4000 });
   await assert.rejects(connectDiscord('123', {}, [path + '-missing']));
   server.close();
+}
+
+// --- the main process: who may publish, and the option in the settings ----------------------------
+
+{
+  const handlers = new Map();
+  const ipcMain = { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => handlers.set(name, fn) };
+  const electron = { ipcMain, app: { getPath: () => ROOT }, clipboard: {}, shell: {} };
+  const shared = require('../main/src/app/shared.cjs');
+  const sent = [];
+  let closed = 0;
+  const discord = requireMain('discord/discord-ipc.cjs', {
+    electron,
+    real: ['app/shared.cjs', 'discord/rich-presence.cjs', 'discord/discord-app.cjs'],
+    stubs: {
+      'app/win32.cjs': { poe2WindowExists: () => true },
+      'discord/discord-pipe.cjs': { connectDiscord: async () => ({ setActivity: (a) => sent.push(a && a.state), close: () => closed++ }) },
+    },
+  });
+  const ipc = requireMain('app/ipc.cjs', {
+    electron,
+    real: ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs'],
+    stubs: { 'windowing/overlays.cjs': { overlayWindows: () => [] }, 'discord/discord-ipc.cjs': discord },
+  });
+  const main = { setZoomFactor() {} };
+  Object.assign(shared, { mainWin: { webContents: main, isDestroyed: () => false }, configStore: { write: () => true }, config: { discord: { presence: false } } });
+  // Past the gap Discord asks for between two updates.
+  const realNow = Date.now;
+  let later = 0;
+  Date.now = () => realNow() + later;
+  ipc.registerAppIpc();
+  discord.registerDiscordIpc();
+  const publish = (sender, state) => handlers.get('discord:presence')({ sender }, { state });
+  const option = async (presence) => {
+    await handlers.get('config:set')({ sender: main }, { ...shared.config, discord: { presence } });
+    await wait(0);
+  };
+
+  publish(main, 'Clearfell');
+  await wait(0);
+  assert.deepEqual([sent, handlers.get('discord:status')()], [[], { connected: false }], 'desligado nada sai');
+  await option(true);
+  assert.deepEqual([sent, handlers.get('discord:status')()], [['Clearfell'], { connected: true }], 'ligar mostra na hora');
+  await option(false);
+  assert.deepEqual([sent, closed], [['Clearfell', null], 1], 'desligar limpa e fecha na hora');
+  later = 60_000;
+  publish({}, 'Outra janela');
+  await option(true);
+  assert.equal(sent.at(-1), 'Clearfell', 'só a janela principal publica');
+  discord.stopDiscord();
+  Date.now = realNow;
+}
+
+// --- only Path of Exile 1 open --------------------------------------------------------------------
+
+{
+  // Open windows by title, all with the class both games use.
+  let titles = [];
+  const koffiPath = require.resolve('koffi');
+  const win32Path = require.resolve('../main/src/app/win32.cjs');
+  const user32 = {
+    FindWindowW: (_cls, title) => (title ? titles.find((x) => x === title) : titles[0]) ?? null,
+    GetWindowTextW: (title, buf) => (buf.set([...title].map((c) => c.charCodeAt(0))), title.length),
+  };
+  const lib = { func: (sig) => user32[/(\w+)\(/.exec(sig)[1]] ?? (() => 0) };
+  const saved = [koffiPath, win32Path].map((p) => [p, require.cache[p]]);
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  require.cache[koffiPath] = { id: koffiPath, filename: koffiPath, loaded: true, exports: { load: () => lib, struct: () => ({}) } };
+  delete require.cache[win32Path];
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  try {
+    const { poe2WindowExists } = require(win32Path);
+    const seen = (...open) => ((titles = open), poe2WindowExists());
+    assert.equal(seen(), false, 'nenhum jogo');
+    assert.equal(seen('Path of Exile'), false, 'só o 1');
+    assert.equal(seen('Path of Exile 2'), true, 'só o 2');
+    assert.equal(seen('Path of Exile', 'Path of Exile 2'), true, 'os dois');
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    for (const [p, m] of saved) if (m) require.cache[p] = m;
+    else delete require.cache[p];
+  }
+}
+
+// --- from the log to the profile (the page's side) ------------------------------------------------
+
+{
+  class ConfigService {}
+  class DataService {}
+  class I18n {}
+  class Injector {}
+  let onLog;
+  let profile;
+  const bridge = {
+    isElectron: true,
+    log: { onEvent: (f) => (onLog = f), restart: async () => ({ file: 'x' }) },
+    env: { onUpdate: () => undefined },
+    discord: { status: async () => ({ connected: false }), onStatus: () => undefined, setPresence: (p) => (profile = p) },
+  };
+  globalThis.localStorage = { getItem: () => null, setItem: () => undefined };
+  const config = { './config.service': { ConfigService }, '../background/config.service': { ConfigService } };
+  installTsHarness({ virtual: { ...config, './bridge': { bridge }, '../background/bridge': { bridge }, './data.service': { DataService }, '../background/data.service': { DataService }, '../i18n/i18n': { I18n } } });
+  globalThis.__harnessModules['@angular/core'].Injector = Injector;
+  const { signal, flush } = useAngularSignals();
+  const web = '../renderer/src/web/';
+  const { LogWatcherService } = await import(web + 'background/log-watcher.service.ts');
+  const { MapTrackerService } = await import(web + 'map-check/map-tracker.service.ts');
+  const { DiscordPresenceService } = await import(web + 'background/discord-presence.service.ts');
+  const cfg = signal({ log: { character: 'Fulana' }, discord: { presence: false } });
+  const names = { g1_2: 'Clearfell', g1_town: 'Clearfell Encampment' };
+  provide(Injector, {});
+  provide(ConfigService, { config: cfg });
+  provide(I18n, { t });
+  provide(DataService, { loaded: () => true, heroes: () => classes, gameName: (en) => en, area: (id) => (names[id] ? { id } : undefined), areaName: (id) => names[id], actOf: () => 1 });
+  provide(MapTrackerService, { find: (key) => (key === 'augury' ? { name: 'Augury' } : undefined), current: () => null });
+  const log = new LogWatcherService();
+  provide(LogWatcherService, log);
+  log.start();
+  new DiscordPresenceService().init();
+  const after = (...events) => {
+    for (const ev of events) onLog({ time: null, initial: false, ...ev });
+    flush();
+    return profile;
+  };
+  const area = (areaId, areaLevel) => ({ type: 'area', areaId, areaLevel, seed: null });
+  const level = { type: 'level', character: 'Fulana', className: 'Witch', level: 34 };
+
+  assert.equal(after(area('g1_2', 2), level), null, 'desligado: nem o processo principal recebe');
+  cfg.update((c) => ({ ...c, discord: { presence: true } }));
+  assert.deepEqual([after().state, profile.details], ['Clearfell · discord.act|1', 'discord.level|34 Witch · Fulana'], 'ligar publica na hora');
+  assert.equal(after({ type: 'away' }).state, 'Clearfell · discord.act|1 · discord.away');
+  assert.equal(after({ type: 'back' }).state, 'Clearfell · discord.act|1');
+  assert.equal(after({ type: 'away', initial: true }).state, 'Clearfell · discord.act|1', 'ausência antiga do log não conta');
+  assert.equal(after({ type: 'away' }, area('mapaugury', 79)).state, 'Augury · discord.mapLevel|79', 'mudar de área encerra a ausência');
+  assert.equal(after(area('hideoutfelled', 60)).state, 'discord.hideout', 'carregando, sem o nome da área anterior');
+  assert.equal(after({ type: 'scene', name: 'Felled Hideout' }).state, 'Felled Hideout', 'o nome que o jogo escreve ao carregar');
+  assert.equal(after({ type: 'scene', name: 'Outro nome' }).state, 'Felled Hideout', 'vale o primeiro');
+  assert.equal(after(area('g1_town', 15)).state, 'Clearfell Encampment · discord.act|1');
+  const login = after({ type: 'away' }, { type: 'login' });
+  assert.deepEqual([login.state, login.details], ['discord.login', undefined], 'na seleção de personagem só isso');
+  assert.equal(after(area('g1_2', 2)).state, 'Clearfell · discord.act|1', 'de volta ao jogo, sem a ausência de antes');
+  log.env.set({ ...log.env(), gameMissing: true });
+  assert.equal(after(), null, 'jogo fechado');
+  log.env.set({ ...log.env(), gameMissing: false });
+  cfg.update((c) => ({ ...c, discord: { presence: false } }));
+  assert.equal(after(), null, 'desligar limpa na hora');
 }
 
 console.log('Discord Rich Presence: testes OK');

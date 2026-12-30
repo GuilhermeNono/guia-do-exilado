@@ -10,6 +10,7 @@ const checkWindow = require('./trade-check-window.cjs');
 const site = require('./trade-site.cjs');
 const { tokenExp } = require('./hideout-token.cjs');
 const { pricesInDivine } = require('./ninja-divine.cjs');
+const { RateGate, SavedLimits, waitText } = require('./rate-gate.cjs');
 
 const API = site.API;
 const { siteDataFull, siteDataLang } = site;
@@ -57,9 +58,9 @@ class TradeError extends Error {
   }
 }
 
-const siteDown = (extra = {}) => new TradeError(tr('O site de trade parece estar fora do ar ou em manutenção. Tente de novo em alguns minutos.', 'The trade site seems to be down or under maintenance. Try again in a few minutes.'), extra);
+const siteDown = (extra = {}) => new TradeError(tr('O site de trade parece estar fora do ar ou em manutenção. Tente de novo em alguns minutos.', 'The trade site seems to be down or under maintenance. Try again in a few minutes.'), { code: 'down', ...extra });
 const offline = (host, err) =>
-  new TradeError(host === 'poe.ninja' ? tr('Sem conexão com o poe.ninja.', 'No connection to poe.ninja.') : tr('Sem conexão com o site de trade.', 'No connection to the trade site.'), { network: true, detail: String(err && err.message) });
+  new TradeError(host === 'poe.ninja' ? tr('Sem conexão com o poe.ninja.', 'No connection to poe.ninja.') : tr('Sem conexão com o site de trade.', 'No connection to the trade site.'), { network: true, code: host === 'poe.ninja' ? 'offline-ninja' : 'offline-trade', detail: String(err && err.message) });
 const cancelled = () => new TradeError(tr('Leitura cancelada.', 'Reading cancelled.'), { code: 'cancelled' });
 
 // A wait that ends early when the reading is cancelled.
@@ -80,69 +81,6 @@ function sleep(ms, signal) {
     }, ms);
     signal?.addEventListener('abort', stop, { once: true });
   });
-}
-
-// Each rule has its OWN request list: a single list made hits from a 6 h window block the short windows for minutes.
-class RateGate {
-  constructor(rules) {
-    this.rules = rules.map((r) => ({ max: r.max, period: r.period, hits: [] })); // the server corrects it on every response
-    this.blockedUntil = 0;
-  }
-
-  prune(r, now) {
-    r.hits = r.hits.filter((t) => now - t < r.period * 1000);
-  }
-
-  // `reserve` keeps that many slots free in every rule (long readings leave room for the price check).
-  waitMs(reserve = 0) {
-    const now = Date.now();
-    for (const r of this.rules) this.prune(r, now);
-    return this.peekMs(now, reserve);
-  }
-
-  // Same answer as waitMs() without touching any list.
-  peekMs(now = Date.now(), reserve = 0) {
-    let wait = Math.max(0, this.blockedUntil - now);
-    for (const r of this.rules) {
-      const max = Math.max(1, r.max - Math.max(0, reserve | 0));
-      const live = r.hits.filter((t) => now - t < r.period * 1000);
-      if (live.length >= max) wait = Math.max(wait, live[live.length - max] + r.period * 1000 - now);
-    }
-    return wait;
-  }
-
-  record() {
-    const now = Date.now();
-    for (const r of this.rules) r.hits.push(now);
-  }
-
-  // e.g. rules "5:10:60,15:60:300" and state "1:10:0,1:60:0".
-  sync(headers) {
-    const names = (headers.get('x-rate-limit-rules') || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-    if (!names.length) return;
-    // Keyed by rule name too: Ip and Account may share limits, and one request counts once in each.
-    const old = new Map(this.rules.map((r) => [r.key, r]));
-    const next = [];
-    const now = Date.now();
-    for (const n of names) {
-      const limits = (headers.get('x-rate-limit-' + n) || '').split(',');
-      const states = (headers.get('x-rate-limit-' + n + '-state') || '').split(',');
-      limits.forEach((part, i) => {
-        const [max, period] = part.split(':').map(Number);
-        if (!(max > 0 && period > 0)) return;
-        // 1 s of slack for the clock difference with the server.
-        const key = `${n}|${max}:${period + 1}`;
-        const r = old.get(key) ?? { key, max, period: period + 1, hits: [] };
-        next.push(r);
-        this.prune(r, now);
-        const [hits, , restricted] = (states[i] || '').split(':').map(Number);
-        // The server also counts other programs on the same network: add the missing hits to this rule only.
-        for (let k = r.hits.length; k < (hits || 0); k++) r.hits.push(now);
-        if (restricted > 0) this.blockedUntil = Math.max(this.blockedUntil, now + restricted * 1000);
-      });
-    }
-    if (next.length) this.rules = next;
-  }
 }
 
 class TradeClient {
@@ -168,6 +106,7 @@ class TradeClient {
     this.hostBlockedUntil = new Map();
     this.loading = new Map();
     this.dataDir = path.join(app.getPath('userData'), 'price-data');
+    this.limits = new SavedLimits(this.dataDir, this.gates);
   }
 
   userAgent() {
@@ -211,11 +150,13 @@ class TradeClient {
   }
 
   // A search whose listing pages would have to wait is refused before it spends a search slot.
-  precheck(gates) {
+  async precheck(gates) {
+    const signed = await this.hasLogin();
+    for (const name of gates) this.gates[name].as(signed);
     const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs()));
     if (wait < MAX_WAIT_MS) return;
     const s = Math.ceil(wait / 1000);
-    throw new TradeError(tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
+    throw new TradeError(tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
   }
 
   // False while the site or the search limit is blocked: the login check is skipped (last state kept), never queued.
@@ -244,19 +185,20 @@ class TradeClient {
     const hostWait = (this.hostBlockedUntil.get(host) || 0) - Date.now();
     if (hostWait > 0) {
       const s = Math.ceil(hostWait / 1000);
-      throw new TradeError(tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
+      throw new TradeError(tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
     }
     // Login first: a signed-out request never uses up a rate slot.
     const signed = !forceAnonymous && host === site.SITE_HOST && (await this.hasLogin());
     if (requireLogin && !signed) throw new TradeError(tr('Entre na sua conta do trade em Configurações → Preço.', 'Sign in to the trade site in Settings → Price.'), { code: 'login' });
     const g = gate ? this.gates[gate] : null;
     if (g) {
+      g.as(signed);
       // Asks again after sleeping: another waiting request may have taken the free slot.
       let waited = 0;
       for (let wait = g.waitMs(reserve); wait > 0; wait = g.waitMs(reserve)) {
         if (waited + wait > maxWaitMs) {
           const s = Math.ceil(wait / 1000);
-          throw new TradeError(gate === 'travel' ? tr(`Aguarde ${s} s e tente de novo.`, `Wait ${s} s and try again.`) : tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
+          throw new TradeError(gate === 'travel' ? tr(`Aguarde ${waitText(s)} e tente de novo.`, `Wait ${waitText(s)} and try again.`) : tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
         }
         await sleep(wait, signal);
         waited += wait;
@@ -288,12 +230,15 @@ class TradeClient {
       throw offline(host, err);
     }
     this.log('preço: pedido', { path: new URL(url).pathname.slice(0, 40), ms: Date.now() - t0, status: res.status, signed });
-    if (g) g.sync(res.headers);
+    if (g) {
+      g.sync(res.headers);
+      this.limits?.changed();
+    }
     if (res.status === 429) {
       const retry = Number(res.headers.get('retry-after')) || 10;
       if (g) g.blockedUntil = Math.max(g.blockedUntil, Date.now() + retry * 1000);
       else this.hostBlockedUntil.set(host, Date.now() + retry * 1000);
-      throw new TradeError(gate === 'travel' ? tr(`Aguarde ${retry} s e tente de novo.`, `Wait ${retry} s and try again.`) : tr(`Limite de pesquisas atingido. Aguarde ${retry} s.`, `Search limit reached. Wait ${retry} s.`), { retry, status: 429 });
+      throw new TradeError(gate === 'travel' ? tr(`Aguarde ${waitText(retry)} e tente de novo.`, `Wait ${waitText(retry)} and try again.`) : tr(`Limite de pesquisas atingido. Aguarde ${waitText(retry)}.`, `Search limit reached. Wait ${waitText(retry)}.`), { retry, status: 429 });
     }
     let text = '';
     try {
@@ -466,7 +411,7 @@ class TradeClient {
     const hit = !opts.noCache && this.cached(key, CACHE_TTL_MS);
     if (hit) return hit;
     // Price check only: the upgrade search sets its own longer wait.
-    if (opts.maxWaitMs == null) this.precheck(['search', 'fetch']);
+    if (opts.maxWaitMs == null) await this.precheck(['search', 'fetch']);
     const j = await this.httpOrAnonymous(`${API}/search/poe2/${encodeURIComponent(league)}`, {
       method: 'POST',
       body: query,
@@ -516,7 +461,7 @@ class TradeClient {
     const wait = this.gates.travel.peekMs();
     if (wait > 0) {
       const s = Math.ceil(wait / 1000);
-      throw new TradeError(tr(`Aguarde ${s} s e tente de novo.`, `Wait ${s} s and try again.`), { retry: s });
+      throw new TradeError(tr(`Aguarde ${waitText(s)} e tente de novo.`, `Wait ${waitText(s)} and try again.`), { retry: s });
     }
     const rows = await this.fetchListings([String(id)], String(queryId), { noCache: true, anonRetry: false });
     const row = rows.find((r) => r.id === id);
@@ -576,7 +521,7 @@ class TradeClient {
     const key = 'exchange:' + league + JSON.stringify(query);
     const hit = !opts.noCache && this.cached(key, CACHE_TTL_MS);
     if (hit) return hit;
-    if (opts.maxWaitMs == null) this.precheck(['exchange']);
+    if (opts.maxWaitMs == null) await this.precheck(['exchange']);
     const j = await this.httpOrAnonymous(`${API}/exchange/poe2/${encodeURIComponent(league)}`, {
       method: 'POST',
       body: query,

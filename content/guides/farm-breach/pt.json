@@ -100,7 +100,7 @@
         {
           "t": "code",
           "label": "Breach Tablets boas",
-          "pattern": "\"(eac)\" \"(1[0-8]) us\" \"ndo|eness$|wh|h m\"",
+          "pattern": "\"(eac)\" \"(1[0-8]) us\" \"ms f|eness$|wh|h m\"",
           "patternPt": "",
           "note": "Destaca só Breach Tablets com 10 usos ou mais e um dos mods bons."
         },

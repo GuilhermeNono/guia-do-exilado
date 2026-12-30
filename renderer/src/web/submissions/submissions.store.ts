@@ -58,6 +58,7 @@ export class SubmissionsStore {
   readonly loadingQueue = signal(false);
   readonly queueError = signal('');
   private loadAgain = false;
+  private queueAsked = 0;
   // Only decides whether the tab shows: every action is checked by the server.
   readonly owner = signal(loadOwner());
   // Key of the action running (one at a time).
@@ -285,9 +286,12 @@ export class SubmissionsStore {
   // ---------- approval ----------
 
   async loadQueue(): Promise<void> {
+    const mine = ++this.queueAsked;
     this.loadingQueue.set(true);
     this.queueError.set('');
     const r = await this.ask(bridge.content.queue());
+    // Asked again meanwhile: this answer is from before what was done since.
+    if (mine !== this.queueAsked) return;
     this.loadingQueue.set(false);
     if (r.ok) {
       this.sync.set(r.data.sync ?? 'done');

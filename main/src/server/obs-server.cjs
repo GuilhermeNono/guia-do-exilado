@@ -8,7 +8,6 @@ const path = require('path');
 const { pipeline } = require('stream');
 const { tr } = require('../app/lang.cjs');
 const { fileType } = require('../app/file-types.cjs');
-const { accountNames, hideNames } = require('./obs-names.cjs');
 
 const PAGE = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Guia do Exilado - OBS</title>
@@ -305,7 +304,7 @@ class ObsServer {
   // Local file URLs become paths of this server (/app/).
   publishApp(win, base, event) {
     if (!this.clients.size) return;
-    let txt = hideNames(JSON.stringify(event), accountNames(this.getConfig()));
+    let txt = JSON.stringify(event);
     if (base) txt = txt.split(base).join('/app/');
     this.broadcast('event: app\ndata: {"w":' + JSON.stringify(win) + ',"e":' + txt + '}\n\n');
   }

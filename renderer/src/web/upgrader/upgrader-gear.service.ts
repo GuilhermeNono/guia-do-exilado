@@ -61,7 +61,8 @@ export class UpgraderGearService {
   open(slot: string, weaponSet: number): void {
     this.autoSlot = '';
     this.search.pickSlot(pobSlotName(slot), null);
-    if (weaponSet && isWeaponSlot(slot)) void this.pob.useWeaponSet(weaponSet);
+    // Armour seen with the build's own weapons is measured with them again.
+    if (weaponSet && (isWeaponSlot(slot) || this.pob.isOwnWeaponSet(weaponSet))) void this.pob.useWeaponSet(weaponSet);
   }
 
   label(s: GearSlot): string {

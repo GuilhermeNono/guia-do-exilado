@@ -217,8 +217,8 @@ export function raisedBlock<T extends Editable>(blocks: readonly T[], at: number
   const [above, moved] = [blocks[at - 1], blocks[at]];
   // A picture after the last step is still part of its list.
   const end = nextStep(blocks.slice(0, Math.max(0, at - 1))) - 1;
-  // The first step of a list, taken over a text to the end of the list before it.
-  if (end && !stepNumber(above) && stepNumber(moved) === 1) {
+  // The first step of a list, taken over a text to the end of the list before it, or out of its subtitle.
+  if ((end || above.t === 'h') && !stepNumber(above) && stepNumber(moved) === 1) {
     const rest = withoutBlock(blocks, at);
     return [...rest.slice(0, at - 1), withNumber(moved, end + 1), ...rest.slice(at - 1)];
   }

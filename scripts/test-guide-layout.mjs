@@ -97,6 +97,9 @@ for (const [blocks, at, want] of [
   [[p('1. a'), h, p('1. b'), p('2. c')], 1, ['H', '1. a', '2. b', '3. c']],
   [[p('1. a'), h, p('2. b'), { ...h, text: 'I' }, p('3. c')], 3, ['1. a', 'H', 'I', '2. b', '3. c']],
   [[p('1. a'), p('2. b'), h, p('x'), p('1. c')], 2, ['1. a', 'H', '1. b', 'x', '1. c']],
+  [[h, p('1. a'), p('2. b'), p('3. c')], 1, ['1. a', 'H', '1. b', '2. c']],
+  [[p('x'), h, p('1. a'), pic(), p('2. b')], 2, ['x', '1. a', 'H', undefined, '1. b']],
+  [[pic(), p('1. a'), p('2. b')], 1, ['1. a', undefined, '2. b']],
   [[p('1. a'), p('2. b'), pic(), h, p('1. c'), p('2. d')], 4, ['1. a', '2. b', undefined, '3. c', 'H', '1. d']],
   [[p('1. a'), p('2. b'), pic(), p('3. c')], 2, ['1. a', undefined, '2. b', '3. c']],
 ]) assert.deepEqual(texts(raisedBlock(blocks, at)), want);

@@ -133,7 +133,10 @@ export class LiveCardComponent implements AfterViewInit, OnDestroy {
   }
 
   protected travel(row: LiveListing, ev: MouseEvent): void {
-    void this.run(row.key, ev, () => bridge.live.travel(row.key));
+    void this.run(row.key, ev, async () => {
+      const r = await bridge.live.travel(row.key);
+      return r.ok && !r.data.success ? { ok: false, error: this.i18n.t('live.sent.travelNo') } : r;
+    });
   }
 
   protected whisper(row: LiveListing, ev: MouseEvent): void {

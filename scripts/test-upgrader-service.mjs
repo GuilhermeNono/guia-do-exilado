@@ -68,13 +68,14 @@ const linkedSignal = ({ source, computation }) => {
   return read;
 };
 const effect = (fn) => (effects.push(fn), fn());
-Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: () => () => undefined, linkedSignal, effect });
+Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: () => () => undefined, linkedSignal, effect, resource: () => undefined });
 const web = '../renderer/src/web/';
 const { I18n } = await import(web + 'i18n/i18n.ts');
 const { PobService } = await import(web + 'background/pob.service.ts');
 const { WaystoneTradeService } = await import(web + 'map-check/waystone-trade.service.ts');
 const { PobUpgradeStore } = await import(web + 'upgrader/pob-upgrade.store.ts');
 const { UpgradeSearchService } = await import(web + 'upgrader/upgrade-search.service.ts');
+const { UpgraderGearService } = await import(web + 'upgrader/upgrader-gear.service.ts');
 const PT_ITEM = 'Classe do Item: Capacetes';
 const PT_RARE = 'Classe do Item: Capacetes\nRaridade: Raro\nFronte Vingança\nCoroa de Ferro\n--------\nNível do Item: 80';
 let dictionaries = null;
@@ -193,6 +194,22 @@ for (const [lang, where] of [['pt-BR', 'Configurações → Preço'], ['en', 'Se
   await s.runSearch();
   const back = calls('searchUpgrades').at(-1);
   same([back.slotName, back.weaponSet, back.skill], ['Weapon 1', 0, ''], 'voltar às Armas 1 busca como antes');
+
+  // From My character: the slot clicked, with the weapons on screen there.
+  const from = async (slot, set) => {
+    UpgraderGearService.prototype.open.call({ search: s, pob: s.pob }, slot, set);
+    await update();
+    return [s.activeSlot()?.slot_name, s.pob.weaponSetInUse()];
+  };
+  same([await from('weapon', 2), await from('helmet', 2), await from('helmet', 1)], [['Weapon 1 Swap', 2], ['Helmet', 2], ['Helmet', 1]], 'capacete visto com as Armas 1 volta a medir com elas');
+  same(await from('helmet', 2), ['Helmet', 1], 'só olhar as Armas 2 não troca as armas que medem o capacete');
+  // Another build, made for the second pair.
+  s.pob.showBuild({ build: { build: { weapon_set: 2 } }, presets: s.pob.presets() });
+  const own = [1, 2].map((n) => s.pob.isOwnWeaponSet(n));
+  s.pob.loadedBuild.set(null);
+  same([own, s.pob.isOwnWeaponSet(1)], [[false, true], false], 'build das Armas 2: elas é que são as próprias; sem build aberta, nenhuma');
+  await s.pob.loadActiveProfile();
+  await update();
 
   await s.pob.useWeaponSet(2);
   s.pob.loadedBuild.set({ build: { weapon_set_unused: true } });

@@ -20,7 +20,7 @@ export const absoluteUrls = (css: string, base: string): string =>
 
 const HINTS = ['title', 'placeholder'];
 
-/** What a private element says in a hint (the account, a folder with the Windows user) stays out of the recording. */
+/** What a private element says in a hint (a folder with the Windows user) stays out of the recording. */
 export function blankHints(node: RecordedNode, isPrivate: (id: number) => boolean): void {
   const hints = HINTS.filter((name) => node.attributes?.[name]);
   if (hints.length && isPrivate(node.id)) for (const name of hints) node.attributes![name] = '';

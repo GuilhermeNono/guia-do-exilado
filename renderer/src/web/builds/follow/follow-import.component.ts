@@ -12,7 +12,6 @@ import { FollowImportStore } from './follow-import.store';
       <label class="lbl" [class.sr]="!big()" for="follow-import-field">{{ 'follow.import.label' | t }}</label>
       <div class="row">
         <input
-          data-obs-private
           id="follow-import-field"
           type="text"
           autocomplete="off"

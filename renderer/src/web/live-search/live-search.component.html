@@ -49,7 +49,7 @@
           </span>
           <div class="acts">
             @if (f.canTravel && !expired(f)) {
-              <button class="btn small visit" [disabled]="busy() === f.key" [appBusy]="busy() === f.key" (click)="travel(f)" [title]="'live.travelHint' | t">
+              <button class="btn small visit" [disabled]="!!busy()" [appBusy]="busy() === f.key" (click)="travel(f)" [title]="'live.travelHint' | t">
                 <app-icon name="house" [size]="15" /> {{ 'live.travel' | t }}
                 @if (f.tokenExp) {
                   <span class="tm">{{ clock(left(f.tokenExp)) }}</span>
@@ -57,7 +57,7 @@
               </button>
             }
             @if (f.canWhisper) {
-              <button class="btn small buy" [class.sq]="f.canTravel && !expired(f)" [disabled]="busy() === f.key" [appBusy]="busy() === f.key" (click)="whisper(f)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
+              <button class="btn small buy" [class.sq]="f.canTravel && !expired(f)" [disabled]="!!busy()" [appBusy]="busy() === f.key" (click)="whisper(f)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
                 <app-icon name="chat" [size]="15" />
                 @if (!f.canTravel || expired(f)) {
                   {{ 'live.whisper' | t }}

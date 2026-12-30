@@ -97,7 +97,7 @@
         {
           "t": "code",
           "label": "Good Breach Tablets",
-          "pattern": "\"(eac)\" \"(1[0-8]) us\" \"ndo|eness$|wh|h m\"",
+          "pattern": "\"(eac)\" \"(1[0-8]) us\" \"ms f|eness$|wh|h m\"",
           "patternPt": "",
           "note": "Highlights only Breach Tablets with 10 or more uses and one of the good mods."
         },

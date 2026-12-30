@@ -676,8 +676,18 @@ await test('com muito para enviar, nenhuma execução passa das 50 consultas do 
   DB.raw.exec('UPDATE content SET live_sha = NULL; UPDATE content_feed SET seq = seq + 1');
   await interact(OWNER, { custom_id: 'pubsync' });
   assert.notEqual(await feedState(), 'done');
+  const said = discord.at(-1).body;
+  assert.deepEqual([/parte já foi enviada/.test(said.content), said.components[0].components[0].label, /não (?:respondeu|foi para) /.test(said.content)], [true, 'Continuar', false], 'faltam arquivos: não é falha do GitHub');
   for (let i = 0; i < 9 && (await feedState()) !== 'done'; i++) await interact(OWNER, { custom_id: 'pubsync' });
   assert.equal(await feedState(), 'done');
+  assert.match(discord.at(-1).body.content, /^Publicado/);
+  // With no message of its own, the notice goes to the channel.
+  DB.raw.exec('UPDATE content SET live_sha = NULL; UPDATE content_feed SET seq = seq + 1');
+  const { id: out } = (await send(OWNER, guide({ title: 'Sai com fila' }))).data;
+  await publish(out);
+  DB.raw.exec('UPDATE content SET live_sha = NULL; UPDATE content_feed SET seq = seq + 1');
+  assert.equal((await call('POST', `/v1/content/${ids[1]}/take-down`, OWNER)).data.late, true);
+  assert.match(discord.at(-1).body.content, /Clique em Continuar/);
 });
 
 await test('antes da migração do banco, Serviços continua e a limpeza diária não quebra', async () => {

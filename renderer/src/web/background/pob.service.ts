@@ -386,6 +386,10 @@ export class PobService implements OnDestroy {
     this.askedSet = 0;
   }
 
+  isOwnWeaponSet(set: number): boolean {
+    return !!this.loadedBuild() && set === this.ownWeaponSet;
+  }
+
   async useWeaponSet(set: number): Promise<void> {
     if (!this.loadedBuild()) {
       this.askedSet = set;

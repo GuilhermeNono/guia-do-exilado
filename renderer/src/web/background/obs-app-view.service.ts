@@ -9,7 +9,7 @@ const CANVAS_MS = 250;
 const CANVAS_MAX_W = 1600;
 const CANVAS_QUALITY = 0.85;
 
-/** Fields inside [data-obs-private] (the player's account or a link to it) show as asterisks in OBS; everything else shows as typed. */
+/** Fields inside [data-obs-private] (a password, a folder with the Windows user) show as asterisks in OBS; everything else shows as typed. */
 export const maskPrivate = (text: string, el?: Element | null): string => (el?.closest('[data-obs-private]') ? '*'.repeat(text.length) : text);
 
 const markFocus = (el: Element | null): void => {

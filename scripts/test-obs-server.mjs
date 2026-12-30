@@ -10,7 +10,6 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { ObsServer } = require('../main/src/server/obs-server.cjs');
-const { accountNames, hideNames } = require('../main/src/server/obs-names.cjs');
 const WEB = path.resolve(import.meta.dirname, '../renderer/src/web');
 const templates = () => fs.readdirSync(WEB, { recursive: true }).filter((f) => /\.(html|component\.ts)$/.test(f)).map((f) => ({ file: f.replaceAll('\\', '/'), text: fs.readFileSync(path.join(WEB, f), 'utf8') }));
 
@@ -71,19 +70,22 @@ await test('lousa: só o desenho vai para a live, a barra de ferramentas fica de
   assert.match(r.body, /app-whiteboard \.wb-bar \{ display: none !important; \}/);
 });
 
-await test('na live só o nome da conta fica escondido, e os números aparecem', async () => {
+await test('na live só o campo marcado como privado vira asterisco; nome de conta é público', async () => {
   const file = path.resolve(import.meta.dirname, '../renderer/src/web/background/obs-app-view.service.ts');
   const [, body] = /export const maskPrivate = \(.*?\): string => (.*);/.exec(fs.readFileSync(file, 'utf8'));
   const mask = vm.runInNewContext(`(text, el) => ${body}`);
   const field = (inside) => ({ closest: (sel) => (sel === '[data-obs-private]' && inside ? {} : null) });
-  assert.equal(mask('10', field(false)), '10');
   assert.equal(mask('Minha tablet', null), 'Minha tablet');
-  assert.equal(mask('Nome#1234', field(true)), '*********');
-  const web = path.resolve(import.meta.dirname, '../renderer/src/web');
-  const accounts = fs.readdirSync(web, { recursive: true }).filter((f) => /\.(html|component\.ts)$/.test(f)).flatMap((f) => fs.readFileSync(path.join(web, f), 'utf8').match(/<input[^>]*?(accountDraft|accountName|pat\.account\.placeholder|svc\.link\.account|castles\.account)[\s\S]*?>/g) ?? []);
-  assert.ok(accounts.length >= 5, `só ${accounts.length} campos de conta`);
-  for (const tag of accounts) assert.match(tag, /data-obs-private/, tag);
-  assert.match((await get('/')).body, /\[data-obs-private\]::placeholder/);
+  assert.equal(mask('Nome#1234', field(false)), 'Nome#1234');
+  assert.equal(mask('senha', field(true)), '*****');
+  const fields = templates().flatMap(({ text }) => text.match(/<(?:input|textarea)\b(?:"[^"]*"|[^">])*>/g) ?? []);
+  assert.ok(fields.length > 50, 'não achou os campos');
+  const password = (tag) => /type="password"/.test(tag);
+  const hidden = (tag) => /data-obs-private/.test(tag);
+  assert.deepEqual(fields.filter((tag) => password(tag) !== hidden(tag)), [], 'todo campo de senha leva data-obs-private, e só ele');
+  const sent = [];
+  ObsServer.prototype.publishApp.call({ clients: new Set([1]), broadcast: (t) => sent.push(t) }, 'main', '', { data: { textContent: 'Conta Lobo#4004' } });
+  assert.match(sent[0], /Conta Lobo#4004/);
 });
 
 await test('mouse na live: realce, dica e balões são refeitos na página do OBS', async () => {
@@ -169,52 +171,6 @@ await test('o que a janela dos pedidos e a dica dela gravam é jogado fora, e a 
   } finally {
     mirror.stopObsMirror();
   }
-});
-
-await test('nome da conta vira asterisco em qualquer texto da live, e só ele', async () => {
-  const names = accountNames({ price: { accountName: ' Lobo#4004 ' }, castles: { account: 'Lobo#4004' } });
-  assert.deepEqual(names, ['Lobo#4004'], 'a mesma conta nas duas configurações conta uma vez');
-  const hide = (v, n = names) => JSON.parse(hideNames(JSON.stringify(v), n));
-  const node = { tagName: 'b', attributes: { title: 'Dono: lobo#4004', class: 'Lobo#4004', src: 'data:image/webp;base64,Lobo' }, childNodes: [{ textContent: '\nLobo#4004, "3" castelos' }] };
-  assert.deepEqual(hide(node), { tagName: 'b', attributes: { title: 'Dono: *********', class: 'Lobo#4004', src: 'data:image/webp;base64,Lobo' }, childNodes: [{ textContent: '\n*********, "3" castelos' }] });
-  assert.deepEqual(hide({ texts: [{ id: 1, value: 'Lobo#4004' }], text: 'Lobo#4004' }), { texts: [{ id: 1, value: '*********' }], text: '*********' });
-  assert.deepEqual(hide({ textContent: 'GrandeLobo#4004 Lobo#40045 Lobo' }), { textContent: 'GrandeLobo#4004 Lobo#40045 Lobo' }, 'outra conta parecida continua');
-  assert.deepEqual(hide({ textContent: 'José (x)#1234' }, ['José (x)#1234']), { textContent: '*************' }, 'acento e sinais no nome');
-  assert.deepEqual(hide({ textContent: 'Lobo#4004' }, accountNames({})), { textContent: 'Lobo#4004' }, 'sem conta salva nada muda');
-  const sent = [];
-  ObsServer.prototype.publishApp.call({ clients: new Set([1]), getConfig: () => ({ price: { accountName: 'Lobo#4004' } }), broadcast: (t) => sent.push(t) }, 'main', '', { data: { textContent: 'Conta Lobo#4004' } });
-  assert.match(sent[0], /Conta \*{9}/);
-});
-
-await test('link de perfil não mostra a conta, com ou sem conta salva', () => {
-  const hide = (text, names = []) => JSON.parse(hideNames(JSON.stringify({ text }), names)).text;
-  const names = accountNames({ price: { accountName: 'Lobo#4004' } });
-  for (const form of ['Lobo#4004', 'lobo-4004', 'Lobo%234004', '%22Lobo%234004%22']) assert.doesNotMatch(hide(`/invite ${form}, ok`, names), /lobo/i, form);
-  assert.doesNotMatch(hide('Jos%C3%A9-1234 e José-1234', ['José#1234']), /Jos/, 'nome com acento no endereço');
-  assert.equal(hide('Lobo-40045 e GrandeLobo-4004', names), 'Lobo-40045 e GrandeLobo-4004', 'outra conta parecida continua');
-  for (const [link, want] of [
-    ['https://poe.ninja/poe2/profile/Lobo-4004/standard/character/Xis', 'https://poe.ninja/poe2/profile/*********/standard/character/Xis'],
-    ['poe.ninja/poe2/profile/Lobo', 'poe.ninja/poe2/profile/****'],
-    ['https://poe.ninja/poe2/builds/standard/character/Lobo-4004/Xis?i=1', 'https://poe.ninja/poe2/builds/standard/character/*********/Xis?i=1'],
-    ['https://www.pathofexile.com/account/view-profile/Lobo%234004/characters', 'https://www.pathofexile.com/account/view-profile/***********/characters'],
-    ['https://br.pathofexile.com/account/xbox/view-profile/Lobo#4004', 'https://br.pathofexile.com/account/xbox/view-profile/*********'],
-    ['a\nhttps://PoE.Ninja/poe2/profile/Lobo-4004\nb', 'a\nhttps://PoE.Ninja/poe2/profile/*********\nb'],
-  ]) assert.equal(hide(link), want);
-  for (const link of ['https://mobalytics.gg/poe-2/profile/criador/guides/x', 'https://poe.ninja/poe2/economy/standard/currency', 'https://www.pathofexile.com/trade2/search/poe2/Standard/abc']) assert.equal(hide(link), link);
-  const from = Date.now();
-  hide('https://poe.ninja/poe2/builds/'.repeat(5000), names);
-  assert.ok(Date.now() - from < 300, 'muitos links colados não travam o app');
-  assert.doesNotMatch(hideNames(JSON.stringify({ attributes: { 'data-x': 'https://poe.ninja/poe2/profile/Lobo-4004' } }), []), /Lobo/, 'em qualquer atributo');
-});
-
-await test('campo que recebe link: o do perfil do jogador vai com asteriscos, os outros estão na lista', () => {
-  const fields = templates().flatMap(({ file, text }) => (text.match(/<(?:input|textarea)\b(?:"[^"]*"|[^">])*>/g) ?? []).map((tag) => ({ file, tag })));
-  const links = fields.filter(({ tag }) => /type="url"|https?:\/\/|linkPh|\.link\.(?:url|title)|follow\.import\.placeholder|character\.placeholder/.test(tag));
-  const isPrivate = ({ tag }) => /\bdata-obs-private\b/.test(tag);
-  const count = (list) => list.reduce((n, { file }) => ({ ...n, [file]: (n[file] ?? 0) + 1 }), {});
-  assert.deepEqual(count(links.filter(isPrivate)), { 'builds/follow/follow-import.component.ts': 1, 'my-character/character-paste.component.ts': 1, 'submissions/build-editor.component.html': 1 });
-  // A search of the Trade site, a video or a link to publish: no account in it, and a profile pasted there by mistake loses the name on the way out.
-  assert.deepEqual(count(links.filter((l) => !isPrivate(l))), { 'live-search/live-search.component.html': 1, 'submissions/block-editor.component.html': 2, 'submissions/build-editor.component.html': 1, 'upgrader/search-options.component.html': 1 });
 });
 
 await test('dica e exemplo de um campo escondido nem saem do app', async () => {

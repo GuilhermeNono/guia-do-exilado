@@ -20,7 +20,7 @@ const ERROR_KEYS: Record<string, string> = {
   imports: [TPipe, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <textarea data-obs-private spellcheck="false" [rows]="rows()" [ngModel]="code()" (ngModelChange)="code.set($event)" [placeholder]="'character.placeholder' | t" [attr.aria-label]="'character.paste' | t"></textarea>
+    <textarea spellcheck="false" [rows]="rows()" [ngModel]="code()" (ngModelChange)="code.set($event)" [placeholder]="'character.placeholder' | t" [attr.aria-label]="'character.paste' | t"></textarea>
     @if (error()) {
       <p class="err" role="alert">{{ error() }}</p>
     }

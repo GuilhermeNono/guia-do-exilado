@@ -255,6 +255,12 @@ export function nodeStats(n: AtlasNode, pt: boolean): readonly string[] {
   return pt && n.statsPt?.length ? n.statsPt : n.stats;
 }
 
+/** A line ending in ":" and the list it opens are one bonus, with a line break between the items. */
+export function joinLists(lines: readonly string[]): readonly string[] {
+  const at = lines.findIndex((l) => l.endsWith(':'));
+  return at < 0 ? lines : [...lines.slice(0, at), lines.slice(at).join('\n')];
+}
+
 export function choiceStats(n: AtlasNode, choiceId: number | undefined, pt: boolean): readonly string[] {
   if (!n.choices?.length) return [];
   const chosen = n.choices.find((c) => c.id === choiceId) ?? n.choices[0];
@@ -351,14 +357,15 @@ function collectStats(
     for (const nid of alloc.nodes) {
       const node = byId.get(nid);
       if (!node || node.kind === 'start') continue;
-      const lines = nodeStats(node, pt);
+      const lines = joinLists(nodeStats(node, pt));
+      const enLines = joinLists(node.stats);
       const hasChoice = !!node.choices?.length;
       if (hasChoice) {
         const pick = alloc.choices[String(nid)];
         push(node, choiceStats(node, pick, pt).join(' · '), choiceStats(node, pick, false).join(' '), true);
       }
       lines.forEach((line, i) => {
-        const en = node.stats[i] ?? line;
+        const en = enLines[i] ?? line;
         // On a node with options, a line without a number only asks to pick one.
         if (!hasChoice || (/\d/.test(en) && !ONLY_A_PROMPT.test(en))) push(node, line, en, false);
       });

@@ -4,7 +4,7 @@
   <app-eco-search-box [(value)]="text" />
 </div>
 
-@if (loading()) {
+@if (waiting()) {
   <p class="empty">{{ 'eco2.loading' | t }}</p>
 } @else if (failed()) {
   <p class="empty">{{ 'eco2.gamble.failed' | t }}</p>

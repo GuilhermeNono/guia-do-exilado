@@ -10,7 +10,7 @@ registerHooks({
 });
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { canSimulate, importCandidates, importItem } = await import('../renderer/src/web/craft/craft-import.ts');
-const { essenceMaterials, modText, tierMap, tierOf } = await import('../renderer/src/web/craft/craft-engine.ts');
+const { CURRENCIES, FLUXES, apply, essenceMaterials, modText, tierMap, tierOf } = await import('../renderer/src/web/craft/craft-engine.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = path.join(root, 'renderer/public/data/craft');
@@ -123,6 +123,36 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
     assert.equal(o?.r.item.base.name, item.base);
     assert.equal(o.r.missed, 0, item.name);
   }
+  // [family, level of the row, tier, source, text]: corruption, quality and older leagues leave values above the range, and they stay.
+  const seen = (name) => {
+    const { d, r } = opened.find((x) => x.item.name === name).o;
+    return r.item.mods.map((m) => [m.row.fam, m.row.lvl, tierOf(tierMap(d), m.row), m.src, modText(m, 'en')]);
+  };
+  assert.deepEqual(seen('Grim Corona'), [
+    ['DefencesPercent', 65, 1, 'explicit', '134% increased Energy Shield'],
+    ['IncreasedLife', 16, 8, 'explicit', '+34 to maximum Life'],
+    ['ItemFoundRarityIncrease', 40, 1, 'explicit', '15% increased Rarity of Items found'],
+    ['ColdResistance', 50, 4, 'explicit', '+29% to Cold Resistance'],
+    ['LifeRegeneration', 58, 1, 'explicit', '22.9 Life Regeneration per second'],
+    ['BaseLocalDefences', 60, 1, 'explicit', '+72 to maximum Energy Shield'],
+  ]);
+  assert.deepEqual(seen('Demon Clasp'), [
+    ['IncreaseSocketedGemLevel', 75, 1, 'explicit', '+4 to Level of all Spell Skills'],
+    ['SpellDamage', 75, 1, 'explicit', '42% increased Spell Damage'],
+    ['IncreasedMana', 82, 1, 'explicit', '+188 to maximum Mana'],
+    ['ItemFoundRarityIncrease', 40, 1, 'explicit', '18% increased Rarity of Items found'],
+    ['IncreasedCastSpeed', 66, 1, 'explicit', '35% increased Cast Speed'],
+    ['BaseSpirit', 54, 1, 'explicit', '+50 to Spirit'],
+  ]);
+  assert.deepEqual(seen('Rapture Spiral').map((x) => [x[2], x[3], x[4]]), [
+    [1, 'explicit', '44% increased effect of Arcane Surge on you'],
+    [1, 'explicit', '24% increased Cast Speed'],
+    [3, 'explicit', '+26 to Intelligence'],
+    [2, 'explicit', '+23% to Chaos Resistance'],
+    [1, 'essence', '8% increased maximum Mana'],
+    [3, 'explicit', '+133 to maximum Mana'],
+  ]);
+  assert.deepEqual(seen('Wrath Star').map((x) => [x[1], x[4]])[1], [70, '+184 to maximum Mana']);
   // No tags in this code: the two "maximum Energy Shield" lines are told apart, and every roll stays as it is.
   const robe = opened.find((x) => x.item.name === 'Victory Sanctuary').o.r.item;
   const texts = robe.mods.map((m) => modText(m, 'en')).sort();
@@ -142,4 +172,38 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   assert.equal(openPobItem('Rarity: MAGIC\nOpaque Ultimate Life Flask of the Medic\nImplicits: 0', all), null, 'flasks have no class');
   assert.ok(isPobItem([...rawById.values()][0]) && !isPobItem('Item Class: Bows\nRarity: Rare'));
   console.log('ok (item do Path of Building no simulador)');
+}
+
+// Values above the range, corruption enchantments and modifiers from alloys, runes and Liquid Emotions.
+{
+  const { openPobItem } = await import('../renderer/src/web/craft/pob-item.ts');
+  const all = index.classes.map((c) => JSON.parse(fs.readFileSync(path.join(dataDir, c.slug + '.json'), 'utf8')));
+  const pob = (base, lines, implicits = []) => openPobItem(['Rarity: RARE', 'Test Thing', base, 'Item Level: 83', `Implicits: ${implicits.length}`, ...implicits, ...lines].join('\n'), all);
+  const texts = (o) => o.r.item.mods.map((m) => [modText(m, 'en'), m.src]);
+
+  const helmet = pob('Ancestral Tiara', ['134% increased Energy Shield', '+48% to Cold Resistance']);
+  const divine = apply(helmet.r.item, helmet.d, CURRENCIES.find((m) => m.id === 'divine'), [], () => 0.999);
+  assert.deepEqual(divine.item.mods.map((m) => modText(m, 'en')), ['100% increased Energy Shield', '+45% to Cold Resistance'], 'the Divine Orb rolls inside the range again');
+  const flux = apply(helmet.r.item, helmet.d, FLUXES.find((m) => m.id === 'flux:fire'), [], () => 0.5);
+  assert.equal(modText(flux.added[0], 'en'), '+45% to Fire Resistance', 'a new modifier never starts above its range');
+
+  const corrupted = pob('Vaal Gloves', ['+24% to Fire Resistance', 'Corrupted'], ['{enchant}{rune}64% increased Armour, Evasion and Energy Shield', '{enchant}Damage Penetrates 12% Fire Resistance', '{enchant}20% increased Energy Shield']);
+  assert.deepEqual(corrupted.r.item.enchants?.map((m) => modText(m, 'en')), ['Damage Penetrates 12% Fire Resistance', '20% increased Energy Shield']);
+  assert.deepEqual([corrupted.r.missed, corrupted.r.item.mods.length, corrupted.r.item.corrupted], [0, 1, true]);
+  assert.deepEqual([pob('Gold Amulet', [], ['{enchant}Allocates Paragon']).r.item.enchants, pob('Gold Amulet', []).r.missed], [undefined, 0]);
+
+  const boots = pob('Blacksteel Sabatons', ['28% increased Runic Ward', '+15 to Spirit', '21% increased Cooldown Recovery Rate']);
+  assert.deepEqual([boots.r.missed, texts(boots)], [0, [['28% increased Runic Ward', 'essence'], ['+15 to Spirit', 'essence'], ['21% increased Cooldown Recovery Rate', 'explicit']]]);
+  const gloves = pob('Vaal Gloves', ['44% increased Ignite Magnitude']);
+  assert.deepEqual([gloves.r.missed, texts(gloves)], [0, [['44% increased Ignite Magnitude', 'explicit']]]);
+
+  const copied = (cls, base, mods) => {
+    const p = parseItem(`Item Class: ${cls}\nRarity: Rare\nTest Thing\n${base}\n--------\nItem Level: 83\n--------\n${mods}`);
+    return importCandidates(p, index.classes).map((slug) => importItem(p, all.find((d) => d.slug === slug))).filter(Boolean)[0];
+  };
+  const game = copied('Boots', 'Blacksteel Sabatons', '{ Crafted Prefix Modifier "Verisium" }\n28(24-30)% increased Runic Ward\n{ Suffix Modifier "of the Magma" (Tier: 2) }\n+38(36-40)% to Fire Resistance\n{ Crafted Suffix Modifier "of the Stars" }\n+15(10-15) to Spirit');
+  assert.deepEqual([game.missed, texts({ r: game })], [0, [['28% increased Runic Ward', 'essence'], ['+38% to Fire Resistance', 'explicit'], ['+15 to Spirit', 'essence']]]);
+  const jewel = copied('Jewels', 'Ruby', '{ Crafted Suffix Modifier "of Melancholy" (Tier: 1) }\nDebilitate Enemies on Hit while you have an Emerald and a Sapphire socketed in your tree');
+  assert.deepEqual([jewel.missed, jewel.item.mods.length], [0, 1]);
+  console.log('ok (valor acima da faixa, encantamento, ligas e runas)');
 }

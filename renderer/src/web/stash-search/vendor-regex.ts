@@ -23,10 +23,10 @@ const o = (id: string, en: string, pt: string, pattern: string, ptPattern?: stri
 
 // Old patterns and what replaced them, so saved searches can still be read back (and fixed).
 export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
-  's: cr': 's: cro',
-  's: ta': 's: tal',
+  's: cr': 's: crossbows',
+  's: ta': 's: talismans',
   // Hit "Item Class: Waystones".
-  's: wa': 's: wan',
+  's: wa': 's: wands',
   // Hit "Critical Hit Chance: 5.00%", which every weapon shows.
   'l hit c': '^[+\\d].*critical hit c',
   'chance de golpe cr.tico': '(^|% . )chance de golpe cr.tico( .*aum| de m|$)',
@@ -46,9 +46,9 @@ export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   'ell da': '(d|e) spell da',
   'm mana': '^[^ ]+ (to|increased) max.*mana$',
   // Missed one of the two elements of a Two-Stone Ring ("+14% to Fire and Cold Resistances").
-  're res': '% to fire.*res',
-  'ld res': '% to (fire and )?cold',
-  'ng res': '% to (.* and )?light',
+  're res': '^\\+\\d+% to fire.*res',
+  'ld res': '^\\+\\d+% to (fire and )?cold',
+  'ng res': '^\\+\\d+% to (.* and )?light',
   'ia a dano de fogo': '^\\+.*ia a dano.*fogo( e|$)',
   'ia a dano de frio': '^\\+.*ia a dano.*frio( e|$)',
   'ia a dano el.trico': '^\\+.*ia a dano.*el.trico( e|$)',
@@ -60,9 +60,9 @@ export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   // Hit "Bônus de dano mágico crítico" and "Dano mágico ignora".
   'dano m.gico': 'dano m.gico( a|$)',
   // Hit "+1% to Maximum Fire Resistance" and "Damage Penetrates 9% Fire Resistance".
-  're (and .*)?res': '% to fire.*res',
-  'ld (and .*)?res': '% to (fire and )?cold',
-  'ng (and .*)?res': '% to (.* and )?light',
+  're (and .*)?res': '^\\+\\d+% to fire.*res',
+  'ld (and .*)?res': '^\\+\\d+% to (fire and )?cold',
+  'ng (and .*)?res': '^\\+\\d+% to (.* and )?light',
   'os res': '^\\+\\d+% to (.* and )?chaos',
   'ia a dano.*fogo': '^\\+.*ia a dano.*fogo( e|$)',
   'ia a dano.*frio': '^\\+.*ia a dano.*frio( e|$)',
@@ -110,6 +110,32 @@ export const LEGACY_CLASS_PATTERNS: Record<string, string> = {
   '\\+\\d+ (. for.a|a todos os atributos)$': '\\+\\d+ (. for.a.*|a todos os atributos)$',
   '\\+\\d+ (. destreza|a todos os atributos)$': '\\+\\d+ (. .*destreza.*|a todos os atributos)$',
   '\\+\\d+ (. intelig.ncia|a todos os atributos)$': '\\+\\d+ (. .*intelig.ncia|a todos os atributos)$',
+  // Lit the gems that ask for the weapon ("Requires: Dagger").
+  's: sh': 's: shields',
+  's: bu': 's: bucklers',
+  's: fo': 's: foci',
+  's: wan': 's: wands',
+  's: sc': 's: sceptres',
+  's: one hand sw': 's: one.*swords',
+  's: one hand ax': 's: one.*axes',
+  's: one hand m': 's: one.*maces',
+  's: spe': 's: spears',
+  's: cl': 's: claws',
+  's: da': 's: daggers',
+  's: fl': 's: flails',
+  's: bow': 's: bows',
+  's: cro': 's: crossbows',
+  's: qua': 's: quarterstav',
+  's: two hand sw': 's: two.*swords',
+  's: two hand ax': 's: two.*axes',
+  's: two hand m': 's: two.*maces',
+  's: tal': 's: talismans',
+  's: tra': 's: traps',
+  's: (sh|tow|cre|targ)': 's: (shields|tow|cre|targ)',
+  // Lit "-26% to Fire Resistance".
+  '% to fire.*res': '^\\+\\d+% to fire.*res',
+  '% to (fire and )?cold': '^\\+\\d+% to (fire and )?cold',
+  '% to (.* and )?light': '^\\+\\d+% to (.* and )?light',
 };
 
 // The same for the ones with a number: hit "Monsters have 14% increased Attack, Cast and Movement Speed" of waystones.
@@ -119,14 +145,14 @@ export const LEGACY_NUMBER_PATTERNS: [RegExp, string][] = [
 ];
 
 // Bases de itens keeps one shield file (regex/shields.json, split by attribute), so its class matches every shield class.
-export const ANY_SHIELD: VendorOption = { id: 'shields', en: 'Shields', pt: 'Escudos', pattern: 's: (sh|tow|cre|targ)', ptPattern: 'm: (esc|tarj)' };
+export const ANY_SHIELD: VendorOption = { id: 'shields', en: 'Shields', pt: 'Escudos', pattern: 's: (shields|tow|cre|targ)', ptPattern: 'm: (esc|tarj)' };
 export const SPLIT_SHIELD_IDS = ['tower', 'crest', 'targes'];
 
 export const optPattern = (x: VendorOption, lang: RegexLang): string => (lang === 'pt' ? (x.ptPattern ?? x.pattern) : x.pattern);
 
 export const MOVE_SPEED_NAME = { en: 'Movement Speed', pt: 'Velocidade de movimento' };
 
-// The pattern "s: xx" matches "Item Class: Xx...".
+// The pattern "s: xx" matches "Item Class: Xx..."; weapons go up to the plural, which gems do not write.
 export const VENDOR_CLASSES: VendorGroup[] = [
   {
     id: 'armour',
@@ -148,9 +174,9 @@ export const VENDOR_CLASSES: VendorGroup[] = [
       o('tower', 'Tower Shields', 'Escudos Torreões', 's: tow', 'm: escudos t'),
       o('crest', 'Crest Shields', 'Escudos-brasão', 's: cre', 'm: escudos-'),
       o('targes', 'Targes', 'Tarjas', 's: targ', 'm: tarj'),
-      o('shields', 'Shields (before 1.0)', 'Escudos (antes da 1.0)', 's: sh', 'm: (esc|tarj)'),
-      o('bucklers', 'Bucklers', 'Broquéis', 's: bu', 'm: br'),
-      o('foci', 'Foci', 'Focos', 's: fo', 'm: fo'),
+      o('shields', 'Shields (before 1.0)', 'Escudos (antes da 1.0)', 's: shields', 'm: (esc|tarj)'),
+      o('bucklers', 'Bucklers', 'Broquéis', 's: bucklers', 'm: br'),
+      o('foci', 'Foci', 'Focos', 's: foci', 'm: fo'),
       o('quivers', 'Quivers', 'Aljavas', 's: qui', 'm: al'),
     ],
   },
@@ -159,15 +185,15 @@ export const VENDOR_CLASSES: VendorGroup[] = [
     en: 'One-handed weapons',
     pt: 'Armas de uma mão',
     options: [
-      o('wands', 'Wands', 'Varinhas', 's: wan', 'm: va'),
-      o('sceptres', 'Sceptres', 'Cetros', 's: sc', 'm: ce'),
-      o('swords1', 'One Hand Swords', 'Espadas de Uma Mão', 's: one hand sw', 'm: espadas de u'),
-      o('axes1', 'One Hand Axes', 'Machados de Uma Mão', 's: one hand ax', 'm: machados de u'),
-      o('maces1', 'One Hand Maces', 'Maças de Uma Mão', 's: one hand m', 'm: ma.as de u'),
-      o('spears', 'Spears', 'Lanças', 's: spe', 'm: la'),
-      o('claws', 'Claws', 'Garras', 's: cl', 'm: ga'),
-      o('daggers', 'Daggers', 'Adagas', 's: da', 'm: ad'),
-      o('flails', 'Flails', 'Manguais', 's: fl', 'm: man'),
+      o('wands', 'Wands', 'Varinhas', 's: wands', 'm: va'),
+      o('sceptres', 'Sceptres', 'Cetros', 's: sceptres', 'm: ce'),
+      o('swords1', 'One Hand Swords', 'Espadas de Uma Mão', 's: one.*swords', 'm: espadas de u'),
+      o('axes1', 'One Hand Axes', 'Machados de Uma Mão', 's: one.*axes', 'm: machados de u'),
+      o('maces1', 'One Hand Maces', 'Maças de Uma Mão', 's: one.*maces', 'm: ma.as de u'),
+      o('spears', 'Spears', 'Lanças', 's: spears', 'm: la'),
+      o('claws', 'Claws', 'Garras', 's: claws', 'm: ga'),
+      o('daggers', 'Daggers', 'Adagas', 's: daggers', 'm: ad'),
+      o('flails', 'Flails', 'Manguais', 's: flails', 'm: man'),
     ],
   },
   {
@@ -175,15 +201,15 @@ export const VENDOR_CLASSES: VendorGroup[] = [
     en: 'Two-handed weapons',
     pt: 'Armas de duas mãos',
     options: [
-      o('bows', 'Bows', 'Arcos', 's: bow', 'm: arc'),
-      o('crossbows', 'Crossbows', 'Bestas', 's: cro', 'm: be'),
+      o('bows', 'Bows', 'Arcos', 's: bows', 'm: arc'),
+      o('crossbows', 'Crossbows', 'Bestas', 's: crossbows', 'm: be'),
       o('staves', 'Staves', 'Cajados', 's: stav', 'm: ca'),
-      o('qstaves', 'Quarterstaves', 'Bastões', 's: qua', 'm: ba'),
-      o('swords2', 'Two Hand Swords', 'Espadas de Duas Mãos', 's: two hand sw', 'm: espadas de d'),
-      o('axes2', 'Two Hand Axes', 'Machados de Duas Mãos', 's: two hand ax', 'm: machados de d'),
-      o('maces2', 'Two Hand Maces', 'Maças de Duas Mãos', 's: two hand m', 'm: ma.as de d'),
-      o('talismans', 'Talismans', 'Talismãs', 's: tal', 'm: tal'),
-      o('traps', 'Traps', 'Armadilhas', 's: tra', 'm: arm'),
+      o('qstaves', 'Quarterstaves', 'Bastões', 's: quarterstav', 'm: ba'),
+      o('swords2', 'Two Hand Swords', 'Espadas de Duas Mãos', 's: two.*swords', 'm: espadas de d'),
+      o('axes2', 'Two Hand Axes', 'Machados de Duas Mãos', 's: two.*axes', 'm: machados de d'),
+      o('maces2', 'Two Hand Maces', 'Maças de Duas Mãos', 's: two.*maces', 'm: ma.as de d'),
+      o('talismans', 'Talismans', 'Talismãs', 's: talismans', 'm: tal'),
+      o('traps', 'Traps', 'Armadilhas', 's: traps', 'm: arm'),
     ],
   },
   {
@@ -230,9 +256,9 @@ export const VENDOR_GROUPS: VendorGroup[] = [
     en: 'Resistances',
     pt: 'Resistências',
     options: [
-      o('fire', 'Fire Resistance', 'Resist. a fogo', '% to fire.*res', '^\\+.*ia a dano.*fogo( e|$)'),
-      o('cold', 'Cold Resistance', 'Resist. a gelo', '% to (fire and )?cold', '^\\+.*ia a dano.*frio( e|$)'),
-      o('light', 'Lightning Resistance', 'Resist. a raio', '% to (.* and )?light', '^\\+.*ia a dano.*el.trico( e|$)'),
+      o('fire', 'Fire Resistance', 'Resist. a fogo', '^\\+\\d+% to fire.*res', '^\\+.*ia a dano.*fogo( e|$)'),
+      o('cold', 'Cold Resistance', 'Resist. a gelo', '^\\+\\d+% to (fire and )?cold', '^\\+.*ia a dano.*frio( e|$)'),
+      o('light', 'Lightning Resistance', 'Resist. a raio', '^\\+\\d+% to (.* and )?light', '^\\+.*ia a dano.*el.trico( e|$)'),
       o('chaos', 'Chaos Resistance', 'Resist. a caos', '^\\+\\d+% to (.* and )?chaos', '^\\+.*ia a dano de caos( e|$)'),
       o('allres', 'All Elemental Resistances', 'Todas as resist. elementais', '^\\+.*ll elemental r', '^\\+.*todas as resist.*elementais$'),
     ],

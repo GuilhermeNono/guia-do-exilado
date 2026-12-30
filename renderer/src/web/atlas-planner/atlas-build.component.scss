@@ -54,6 +54,12 @@
   padding: 4px;
   overflow-y: auto;
   background: rgba(22, 18, 15, 0.96);
+  p {
+    margin: 0;
+    padding: 6px 10px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
   button {
     flex: none;
     padding: 6px 10px;
@@ -253,12 +259,16 @@ app-atlas-panel {
   }
 }
 
-// A big "App size" leaves little room: only the open tree shows its name.
-@container atlas (max-width: 920px) {
+// The tabs and the buttons meet in the middle: the title goes under them, beside the search.
+@container atlas (max-width: 1130px) {
   .title {
     top: 64px;
     left: 208px;
   }
+}
+
+// A big "App size" leaves little room: only the open tree shows its name.
+@container atlas (max-width: 920px) {
   .medal,
   .medal:last-child {
     width: 62px;

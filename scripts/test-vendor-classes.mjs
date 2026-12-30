@@ -26,6 +26,10 @@ for (const opt of options) {
   }
 }
 for (const cls of ['Shields', 'Tower Shields', 'Crest Shields', 'Targes']) assert.ok(hits(ANY_SHIELD.pattern, line(cls)), `Bases de itens acha ${cls}`);
+// A gem names the weapon it needs in the singular.
+const GEM_WEAPONS = ['Dagger', 'Bow', 'Crossbow', 'Wand', 'Sceptre', 'Spear', 'Claw', 'Flail', 'Quarterstaff', 'Staff', 'Talisman', 'Trap', 'Shield', 'Buckler', 'Focus', 'One Hand Sword', 'One Hand Axe', 'One Hand Mace', 'Two Hand Sword', 'Two Hand Axe', 'Two Hand Mace', 'Any Martial Weapon, Unarmed'];
+for (const opt of [...options, ANY_SHIELD])
+  for (const gem of GEM_WEAPONS) assert.ok(!hits(optPattern(opt, 'en'), `Requires: ${gem}`), `${opt.id}: "${opt.pattern}" acende a gema que pede ${gem}`);
 assert.ok(!hits(ANY_SHIELD.pattern, line('Crossbows')) && !hits(ANY_SHIELD.pattern, line('Talismans')), 'Bases de itens: escudo não acha Bestas nem Talismãs');
 
 // Searches saved before the change keep opening in "Personalizar".
@@ -63,6 +67,9 @@ const lineCases = [
   ['rarity', 'rare', 'pt', ['Raridade: Raro'], ['Raridade de Itens: +37% (augmented)', 'Raridade de Monstros: +85% (augmented)']],
   // Real lines that each option lit up (or missed) by mistake (29/12/2026).
   ['res', 'fire', 'en', ['+30% to Fire Resistance'], ['+4% to Fire Spell Critical Hit Chance', '+1% to Maximum Fire Resistance', 'Damage Penetrates 9% Fire Resistance']],
+  ['res', 'fire', 'en', ['+26% to Fire Resistance'], ['-26% to Fire Resistance', 'Minions have +7% to Fire Resistance']],
+  ['res', 'cold', 'en', ['+26% to Cold Resistance'], ['-26% to Cold Resistance', 'Minions have +7% to Cold Resistance']],
+  ['res', 'light', 'en', ['+26% to Lightning Resistance'], ['-26% to Lightning Resistance', 'Minions have +7% to Lightning Resistance']],
   ['res', 'chaos', 'en', ['+12% to Chaos Resistance', '+9% to Fire and Chaos Resistances'], ['Minions have +7% to Chaos Resistance', '+1% to Maximum Chaos Resistance', '+12% of Armour also applies to Chaos Damage']],
   ['res', 'fire', 'pt', ['+30% à resistência a dano de fogo'], ['+1% à resistência a dano de fogo máxima', 'Dano ignora 9% da resistência a dano de fogo']],
   ['res', 'light', 'pt', ['+30% à resistência a dano elétrico'], ['+1% à resistência a dano elétrico máxima']],
@@ -136,7 +143,7 @@ assert.deepEqual(recoverVendorSel('"s: ri" "re res|ld res"')?.options, ['res:fir
 assert.deepEqual(recoverVendorSel('"m: an" "ia a dano de fogo|ia a dano de frio|ia a dano el.trico"')?.options, ['res:fire', 'res:cold', 'res:light'], 'busca antiga de resistências em português');
 assert.equal(refreshSavedText('"m: arc" "golpe cr.tico( |$)" "^eva"'), `"m: arc" "${optPattern(opt('speed', 'crit'), 'pt')}" "^eva"`, 'busca antiga em português ganha o crítico novo; "^eva" do inglês fica');
 assert.ok(hits(optPattern(VENDOR_CLASSES.flatMap((g) => g.options).find((x) => x.id === 'bows'), 'pt'), 'Classe do Item: Arcos'), 'classe Arcos');
-assert.equal(refreshSavedText('"s: cr|s: bow" "l hit c"'), '"s: cro|s: bow" "^[+\\d].*critical hit c"', 'busca escrita à mão troca só os trechos antigos');
+assert.equal(refreshSavedText('"s: cr|s: bow" "l hit c"'), '"s: crossbows|s: bows" "^[+\\d].*critical hit c"', 'busca escrita à mão troca só os trechos antigos');
 const tower = { classes: ['tower'], options: ['rarity:rare'], modMode: 'any', moveSpeed: 0, minItemLevel: 0, maxReqLevel: 0 };
 assert.equal(refreshSavedText('"m: esc" "de: r"', tower), buildVendorRegex({ ...tower, classes: new Set(['tower']), options: new Set(['rarity:rare']), lang: 'pt' }).text, 'escudo torre em português refeito pelas escolhas');
 const saved = [
@@ -145,7 +152,7 @@ const saved = [
   { id: 'c', name: 'base', category: '', kind: 'base', variants: ['"m: esc" "vida m"'] },
 ];
 const fixed = refreshSavedSearches(saved);
-assert.deepEqual(fixed?.map((s) => s.variants[0]), ['"s: cro" "adds.*phy"', '"s: boo" "movement speed"', '"m: (esc|tarj)" "vida m"'], 'buscas salvas antigas corrigidas');
+assert.deepEqual(fixed?.map((s) => s.variants[0]), ['"s: crossbows" "adds.*phy"', '"s: boo" "movement speed"', '"m: (esc|tarj)" "vida m"'], 'buscas salvas antigas corrigidas');
 assert.equal(fixed?.[1], saved[1], 'busca sem trecho antigo fica igual');
 assert.equal(refreshSavedSearches([saved[1]]), null, 'nada a corrigir');
 

@@ -189,13 +189,43 @@ export function withoutBlock<T extends Editable>(blocks: readonly T[], at: numbe
   });
 }
 
+// Numbers in a row from `start` on, until the list ends or does something else on purpose.
+function renumbered<T extends Editable>(blocks: readonly T[], start: number): T[] {
+  let next = start;
+  let was = 0;
+  let ended = false;
+  return blocks.map((b, i) => {
+    const n = stepNumber(b);
+    // The list right below may have started again at 1.
+    if (!ended && n && (i === 0 || n === was + 1 || (n === 1 && next === start + 1))) {
+      was = n;
+      return withNumber(b, next++);
+    }
+    ended ||= !!n || endsList(b);
+    return b;
+  });
+}
+
+// What goes up over a step parts its list: a subtitle always, a text only when the list below had already started again.
+function partsList(blocks: readonly Editable[], at: number): boolean {
+  if (!stepNumber(blocks[at - 1]) || !endsList(blocks[at])) return false;
+  const next = blocks.slice(at + 1).find((b) => stepNumber(b) || endsList(b));
+  return blocks[at].t === 'h' || stepNumber(next) === 1;
+}
+
 export function raisedBlock<T extends Editable>(blocks: readonly T[], at: number): T[] {
   const [above, moved] = [blocks[at - 1], blocks[at]];
-  const end = stepNumber(blocks[at - 2]);
+  // A picture after the last step is still part of its list.
+  const end = nextStep(blocks.slice(0, Math.max(0, at - 1))) - 1;
   // The first step of a list, taken over a text to the end of the list before it.
   if (end && !stepNumber(above) && stepNumber(moved) === 1) {
     const rest = withoutBlock(blocks, at);
     return [...rest.slice(0, at - 1), withNumber(moved, end + 1), ...rest.slice(at - 1)];
+  }
+  if (partsList(blocks, at)) {
+    const before = blocks.slice(0, at - 1);
+    const n = stepNumber(above);
+    return [...before, moved, ...renumbered([above, ...blocks.slice(at + 1)], nextStep(before) === n ? 1 : n)];
   }
   const [n, m] = [stepNumber(above), stepNumber(moved)];
   const pair = n && m ? [withNumber(moved, n), withNumber(above, m)] : [moved, above];

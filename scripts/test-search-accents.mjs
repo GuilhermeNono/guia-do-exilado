@@ -112,15 +112,20 @@ function check(screen, find, typed, plain, other) {
   give('./regex.state', 'RegexState', { modQuery: signal(''), classes: () => new Set(), isOn: () => false, moveSpeed: () => false });
   const mods = new (await load('stash-search/regex-vendor-mods.component', 'RegexVendorModsComponent'))();
   check('regex do vendedor', (q) => (mods.state.modQuery.set(q), mods.modsFiltered().flatMap((g) => g.options.map((o) => o.id))), 'crítico', 'critico', 'life');
+  const found = (q) => (mods.state.modQuery.set(q), mods.modsFiltered().flatMap((g) => g.options.map((o) => `${g.id}:${o.id}`)));
+  same(found('resistência'), ['fire', 'cold', 'light', 'chaos', 'allres'].map((id) => 'res:' + id), 'regex do vendedor: o nome do grupo também acha');
+  same([found('resistência a fogo'), found('fire resistance')], [['res:fire'], ['res:fire']], 'regex do vendedor: grupo e modificador na mesma busca');
+  same(found('vida'), ['defmods:life'], 'regex do vendedor: grupo com um modificador achado mostra só ele');
 }
 
 {
   const row = (id, label, example = '') => ({ id, label, example, type: 'monsters', mark: '', legacy: false });
   give('./maps.state', 'MapsState', { rows: () => [row('crit', 'Chance de acerto crítico'), row('phys', 'Dano extra', 'Monstros causam 20% de dano físico adicional'), row('fast', 'Velocidade')] });
-  give('./map-info.service', 'MapInfoService', {});
+  give('./map-info.service', 'MapInfoService', { names: (id) => (id === 'fast' ? 'Monstros velozes / Fast monsters' : '') });
   const maps = new (await load('map-check/maps-editor.component', 'MapsEditorComponent'))();
   const find = (q) => (maps.query.set(q), maps.groups().flatMap((g) => g.rows.map((r) => r.id)));
   check('regex de mapas, nome', find, 'crítico', 'critico', 'fast');
+  same([find('velozes'), find('fast mon')], [['fast'], ['fast']], 'regex de mapas: acha nos dois idiomas');
   check('regex de mapas, texto do jogo', find, 'físico', 'fisico', 'fast');
 }
 

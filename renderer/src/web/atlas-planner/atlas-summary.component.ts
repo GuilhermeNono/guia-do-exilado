@@ -3,7 +3,7 @@ import { ObsAppViewService } from '../background/obs-app-view.service';
 import { TPipe } from '../i18n/i18n';
 import { ALL_TREES, TREE_LOOK, loadAtlasArt, treeBack, type AtlasArt } from './atlas-art';
 import { AtlasBonusesComponent } from './atlas-bonuses.component';
-import { choiceStats, diffStage, nodeName, nodeStats, totalPointsOf } from './atlas-engine';
+import { choiceStats, diffStage, joinLists, nodeName, nodeStats, totalPointsOf } from './atlas-engine';
 import { AtlasMedalComponent } from './atlas-medal.component';
 import { paintTree } from './atlas-paint';
 import { posterNotes, posterView } from './atlas-poster';
@@ -84,7 +84,7 @@ export class AtlasSummaryComponent {
     const side = width + MARGIN;
     return notes.map((n) => {
       const pick = p.alloc.choices[String(n.node.id)];
-      const text = (n.node.choices?.length ? choiceStats(n.node, pick, pt) : nodeStats(n.node, pt)).join(' · ');
+      const text = (n.node.choices?.length ? choiceStats(n.node, pick, pt) : joinLists(nodeStats(n.node, pt))).join(' · ');
       const x = n.right ? v.w - side : side;
       const bend = Math.max(24, Math.abs(n.to.x - x) * 0.45) * (n.right ? -1 : 1);
       return {

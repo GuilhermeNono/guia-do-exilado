@@ -150,7 +150,7 @@ const item = (text) => `Item Class: Rings\nRarity: Rare\nGale Loop\nRuby Ring\n-
 
   same((await search({ slotName: 'Belt' })).code, 'TYPE_MODS_FAILED', 'busca: o erro do motor chega à tela');
   trouble = Object.assign(new Error('Muitas buscas.'), { status: 429, retry: 60 });
-  same(await search(), { ok: false, error: 'Muitas buscas.', code: 'TRADER_ERROR', retry: 60 }, 'busca: o site pediu para esperar, e a tela sabe quanto');
+  same(await search(), { ok: false, error: 'Muitas buscas.', code: 'TRADER_ERROR', status: 429, retry: 60 }, 'busca: o site pediu para esperar, e a tela sabe quanto');
   trouble = null;
   shared.trade.ninja = async () => Promise.reject(new Error('sem internet'));
   same((await search()).data?.currencyRates, { divine: 1 }, 'busca: sem os preços das moedas os anúncios ainda aparecem');

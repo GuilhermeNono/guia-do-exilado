@@ -250,8 +250,10 @@ export class ModRegexComponent {
     this.state.patch(this.kind(), { mods, avoid: s.avoid.filter((k) => !keys.includes(k)) });
   }
 
-  protected setMin(key: string, value: string): void {
-    this.state.patch(this.kind(), { mods: { ...this.sel().mods, [key]: this.num(value, 9999) } });
+  protected setMin(key: string, el: HTMLInputElement): void {
+    const min = this.num(el.value, 9999);
+    if (el.value && el.value !== String(min || '')) el.value = String(min || '');
+    this.state.patch(this.kind(), { mods: { ...this.sel().mods, [key]: min } });
   }
 
   private num(v: string, max: number): number {
@@ -355,7 +357,7 @@ export class ModRegexComponent {
 
   protected reset(): void {
     this.state.patch(this.kind(), startSelection(this.kind(), this.sel().cls, this.sel().allMods));
-    if (this.trade.regexPrice()) this.trade.setPrice({ max: 0 });
+    if (this.trade.regexPrice() || this.trade.leftOut) this.trade.setPrice({ max: 0 });
     if (this.state.fromSaved()?.kind === this.kind()) this.state.fromSaved.set(null);
     this.saveName.set('');
     this.lastSkipped.set([]);

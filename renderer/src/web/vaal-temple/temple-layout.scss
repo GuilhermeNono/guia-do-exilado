@@ -19,10 +19,13 @@
 .view {
   container: view / inline-size;
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   app-temple-board {
-    height: 100%;
+    flex: 1;
+    min-height: 0;
   }
 }
 .rooms {
@@ -104,11 +107,16 @@
     flex-direction: column;
     align-items: flex-start;
   }
-  // Clear of the entrance, right above it.
-  @container view (max-width: 540px) {
-    gap: 2px;
+  // The corner is too small for it, between the entrance and the zoom: it goes under the temple.
+  @container view (max-width: 660px) {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+    padding-top: 6px;
     app-temple-checks {
-      gap: 2px;
+      display: contents;
       font-size: var(--fs-xs);
     }
   }

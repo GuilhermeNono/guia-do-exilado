@@ -263,6 +263,16 @@ function open(choices, lang = 'pt-BR') {
   same([sets.splice(0), pob.weaponSetInUse()], [[0, 0, 1], 1], 'abrir o Upgrader num item das Armas 1 numa build que usa as Armas 2: fica nas Armas 1');
   await pob.useWeaponSet(2);
   same([sets.splice(0), pob.weaponSet()], [[0], 0], 'e voltar às armas da build usa a habilidade salva nela');
+  pob.weaponSkill.set('');
+  bridge.pob.setPreset = async () => ({ ok: false, code: 'ENGINE', error: 'x' });
+  await pob.useWeaponSet(1);
+  same([pob.weaponSet(), pob.weaponSetInUse(), !!pob.error()], [0, 2, true], 'o PoB2 não trocou: a tela continua nas armas dos números que mostra');
+  bridge.pob.setPreset = answer(2);
+  await pob.useWeaponSet(1);
+  pob.weaponSkill.set('sk');
+  bridge.pob.setPreset = async () => ({ ok: false, code: 'ENGINE', error: 'x' });
+  await pob.useWeaponSet(2);
+  same([pob.weaponSet(), pob.weaponSkill()], [1, 'sk'], 'e a habilidade escolhida volta junto');
   Object.assign(bridge.pob, { loadBuild, setPreset });
 }
 

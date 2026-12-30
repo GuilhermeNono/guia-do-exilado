@@ -63,6 +63,7 @@ interface Row {
       display: flex;
       flex-direction: column;
       gap: 14px;
+      overflow-wrap: anywhere;
       > * {
         flex: none;
       }

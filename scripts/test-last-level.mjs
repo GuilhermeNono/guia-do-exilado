@@ -5,10 +5,26 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { installTsHarness } from './fixtures/test-harness.mjs';
+import { useAngularResource, useAngularSignals } from './fixtures/angular-signals.mjs';
+import { installTsHarness, provide } from './fixtures/test-harness.mjs';
 
-installTsHarness();
+const names = (...list) => Object.fromEntries(list.map((n) => [n, class {}]));
+const services = { ...names('LogWatcherService', 'I18n', 'TPipe', 'ConfigService', 'DataService') };
+let answer = null;
+installTsHarness({
+  virtual: {
+    '../background/bridge': { bridge: { log: { lastLevel: async () => answer } } },
+    '../background/log-watcher.service': services,
+    '../background/config.service': services,
+    '../background/data.service': services,
+    '../i18n/i18n': services,
+    '@angular/core/rxjs-interop': { takeUntilDestroyed: () => (x) => x },
+  },
+});
+const { signal } = useAngularSignals();
+const settle = useAngularResource();
 const { levelSummary, xpOfLevel } = await import('../renderer/src/web/my-character/level-xp.ts');
+const { LevelBoxComponent } = await import('../renderer/src/web/my-character/level-box.component.ts');
 const { lastLevel } = createRequire(import.meta.url)('../main/src/host-files/last-level.cjs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-last-level-'));
@@ -92,6 +108,27 @@ try {
   assert.equal(await lastLevel(file, ''), null);
   await assert.rejects(lastLevel(path.join(dir, 'nada.txt'), 'x'));
   assert.equal(levelSummary(await lastLevel(file, 'zé_mago')).level, 92, 'a failed reading does not stop the next one');
+
+  // The character of the log can be another one of the player: the class tells.
+  const HEROES = [
+    { en: 'Sorceress', pt: 'Feiticeira', ascendancies: [{ en: 'Stormweaver', pt: 'Tecetormentas' }, { en: 'Chronomancer', pt: 'Cronomante' }] },
+    { en: 'Witch', pt: 'Bruxa', ascendancies: [{ en: 'Lich', pt: 'Lich' }] },
+  ];
+  answer = { level: 95, started: null, areas: Array.from({ length: 9 }, (_, i) => ({ areaId: 'mapsteppe', seed: String(i), secs: 200 })) };
+  const shown = async (className, pasted) => {
+    provide(services.LogWatcherService, { character: signal('Zé_Mago'), className: signal(className), levelUp$: { pipe: () => ({ subscribe() {} }) } });
+    provide(services.I18n, { locale: () => 'pt-BR' });
+    provide(services.DataService, { heroes: signal(HEROES) });
+    provide(services.ConfigService, { config: signal({ character: pasted }) });
+    const box = new LevelBoxComponent();
+    box.level.set(92);
+    await settle();
+    return !!box.last();
+  };
+  const mage = { className: 'Sorceress', ascendancy: 'Stormweaver' };
+  assert.deepEqual([await shown('Lich', mage), await shown('Bruxa', mage), await shown('Cronomante', mage)], [false, false, false], 'outro personagem no jogo: o quadro some');
+  assert.deepEqual([await shown('Stormweaver', mage), await shown('Tecetormentas', mage), await shown('Sorceress', { className: 'Sorceress', ascendancy: 'None' })], [true, true, true], 'o mesmo personagem');
+  assert.deepEqual([await shown('Stormweaver', { className: 'Sorceress', ascendancy: 'None' }), await shown('', mage), await shown('ストーム', mage), await shown('Lich', undefined)], [true, true, true, true], 'sem como saber: fica');
   console.log('último nível: OK');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

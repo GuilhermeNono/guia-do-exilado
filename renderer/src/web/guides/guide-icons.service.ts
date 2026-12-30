@@ -3,6 +3,9 @@ import { bridge } from '../background/bridge';
 import { IconsService } from '../background/icons.service';
 import { ninjaImage } from '../ui/ninja-image';
 
+// "constructor" and the like are in every object without being a name in the list.
+const named = (names: Record<string, string>, name: string): string => (Object.hasOwn(names, name) ? names[name] : '');
+
 @Injectable({ providedIn: 'root' })
 export class GuideIconsService {
   private readonly map = signal<Record<string, string>>({});
@@ -11,13 +14,14 @@ export class GuideIconsService {
   private readonly local = inject(IconsService);
 
   icon(name: string): string {
-    return this.local.get(name) || (this.map()[name.toLowerCase()] ?? '');
+    const inside: unknown = this.local.get(name);
+    return (typeof inside === 'string' && inside) || named(this.map(), name.toLowerCase());
   }
 
   // Name as written in the guide: "Sinistral Erasure" is the omen, and tablets may be uniques.
   item(name: string): string {
     const n = name.trim().toLowerCase();
-    return n && (this.icon(n) || this.uniques()[n] || this.icon(`omen of ${n}`));
+    return n && (this.icon(n) || named(this.uniques(), n) || this.icon(`omen of ${n}`));
   }
 
   load(): void {

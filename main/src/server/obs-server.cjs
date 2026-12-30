@@ -102,7 +102,7 @@ const PAGE = `<!doctype html>
     }
     withRr(function () {
       if (recs[name] !== rec) return;
-      rec.replayer = rec.shown = newPlayer(box);
+      rec.replayer = rec.shown = newPlayer(name);
       var q = rec.buf; rec.buf = [];
       q.forEach(function (m) { feedApp(name, m); });
     });
@@ -171,9 +171,13 @@ const PAGE = `<!doctype html>
     s.left = Math.max(0, Math.min(x, rec.dims.w - w - 4)) + 'px';
     s.top = (y + 22 + h > rec.dims.h ? y - h - 6 : y + 22) + 'px';
   }
-  function newPlayer(root) {
+  function newPlayer(name) {
     /* useVirtualDom: a change older than the player (busy PC) sent this one and all the next to a hidden copy that never reaches the screen. */
-    var r = new rrweb.Replayer([], { root: root, liveMode: true, useVirtualDom: false, mouseTail: false, showWarning: false, skipInactive: false, insertStyleRules: LIVE_RULES });
+    var r = new rrweb.Replayer([], { root: layers[name], liveMode: true, useVirtualDom: false, mouseTail: false, showWarning: false, skipInactive: false, insertStyleRules: LIVE_RULES });
+    /* A scroll glides here after its change arrived: the row under a still mouse is only known on the way. */
+    if (name === 'main') r.on('fullsnapshot-rebuilded', function () {
+      r.iframe.contentDocument.addEventListener('scroll', function () { later(name); }, true);
+    });
     r.startLive();
     return r;
   }
@@ -188,10 +192,10 @@ const PAGE = `<!doctype html>
     if (rec.replayer !== rec.shown) kill(rec.replayer);
     if (layers[name].style.display === 'none') {
       kill(rec.shown);
-      rec.replayer = rec.shown = newPlayer(layers[name]);
+      rec.replayer = rec.shown = newPlayer(name);
       return;
     }
-    var next = rec.replayer = newPlayer(layers[name]);
+    var next = rec.replayer = newPlayer(name);
     next.wrapper.style.visibility = 'hidden';
     next.on('fullsnapshot-rebuilded', function () {
       whenLoaded(next, function () {
@@ -231,7 +235,7 @@ const PAGE = `<!doctype html>
   var es = new EventSource('obs-api/events?key=' + encodeURIComponent(key));
   /* Every connection starts clean: windows of an earlier run of the app (same names) must not stay on screen. */
   es.addEventListener('ver', function (e) {
-    if (e.data !== '18') return location.reload();
+    if (e.data !== '19') return location.reload();
     clear();
   });
   /* App closed or OBS switched off in it: its last picture must not stay over the game. The browser keeps trying to connect. */
@@ -448,7 +452,7 @@ class ObsServer {
     }
     if (url.pathname === '/obs-api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
-      res.write('event: ver\ndata: 18\n\n');
+      res.write('event: ver\ndata: 19\n\n');
       if (this.screen) res.write(`event: screen\ndata: ${JSON.stringify(this.screen)}\n\n`);
       for (const [name, l] of this.layers) {
         res.write(`event: layer\ndata: ${JSON.stringify(this.meta(name, l))}\n\n`);

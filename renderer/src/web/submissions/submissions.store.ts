@@ -69,6 +69,8 @@ export class SubmissionsStore {
   readonly draftSaved = signal<'saved' | 'saving' | 'failed'>('saved');
   readonly step = signal(1);
   readonly chapter = signal(0);
+  // `busy` alone is not enough: another action takes its place.
+  private sending = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -251,12 +253,19 @@ export class SubmissionsStore {
   }
 
   async send(): Promise<void> {
+    if (this.sending) return;
+    this.sending = true;
+    const sent = await this.sendDraft().finally(() => (this.sending = false));
+    if (sent) await this.load();
+  }
+
+  private async sendDraft(): Promise<boolean> {
     const d = this.draft();
-    if (!d) return;
+    if (!d) return false;
     this.flush();
     const images = [...new Set(imagesOf(d.body))].flatMap((hash) => (d.images[hash] ? [{ hash, data: d.images[hash] }] : []));
     const sent = await this.act('send', bridge.content.send({ id: d.id, body: d.body, images, message: d.message }));
-    if (!sent) return;
+    if (!sent) return false;
     const kind = d.body.kind;
     const now = this.savedOf(d.key);
     // Changed while it was being sent: that part stays, as a draft of what is on the server now.
@@ -270,7 +279,7 @@ export class SubmissionsStore {
     if (kept && later?.key !== d.key) await this.removeDraft(d.key);
     if (!later && open && this.views()[kind] === 'edit') this.setView(kind, 'mine');
     this.say('content.sent');
-    await this.load();
+    return true;
   }
 
   // ---------- approval ----------

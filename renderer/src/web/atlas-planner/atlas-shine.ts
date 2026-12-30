@@ -69,18 +69,24 @@ export class AtlasShine {
   private readonly leave = (): void => {
     this.over = false;
   };
+  private readonly root = document.documentElement;
 
   constructor(private readonly cv: HTMLCanvasElement) {
     window.addEventListener('focus', this.wake);
-    document.documentElement.addEventListener('pointerenter', this.enter);
-    document.documentElement.addEventListener('pointerleave', this.leave);
+    // A window hidden under the mouse never says that the mouse left.
+    window.addEventListener('blur', this.leave);
+    this.root.addEventListener('pointerenter', this.enter);
+    this.root.addEventListener('pointermove', this.enter);
+    this.root.addEventListener('pointerleave', this.leave);
   }
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('focus', this.wake);
-    document.documentElement.removeEventListener('pointerenter', this.enter);
-    document.documentElement.removeEventListener('pointerleave', this.leave);
+    window.removeEventListener('blur', this.leave);
+    this.root.removeEventListener('pointerenter', this.enter);
+    this.root.removeEventListener('pointermove', this.enter);
+    this.root.removeEventListener('pointerleave', this.leave);
   }
 
   /** Called with every new drawing of the tree, so the light never lags behind it. */

@@ -1,10 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, resource, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { bridge } from '../background/bridge';
+import { ConfigService } from '../background/config.service';
+import { DataService } from '../background/data.service';
+import { findHero } from '../background/discord-presence';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { formatDuration } from '../map-check/session-core';
-import { levelSummary } from './level-xp';
+import { isOtherHero, levelSummary } from './level-xp';
 
 // What the last completed level took; nothing on screen while Client.txt does not have it.
 @Component({
@@ -45,6 +48,8 @@ import { levelSummary } from './level-xp';
 export class LevelBoxComponent {
   private readonly log = inject(LogWatcherService);
   private readonly i18n = inject(I18n);
+  private readonly cfg = inject(ConfigService);
+  private readonly data = inject(DataService);
   // Level of the pasted character: a lower one in the log is another character.
   readonly level = input<number | null>(null);
   protected readonly dur = formatDuration;
@@ -54,7 +59,9 @@ export class LevelBoxComponent {
     params: () => ({ character: this.log.character(), again: this.levelUps() }),
     loader: ({ params }) => bridge.log.lastLevel(params.character).catch(() => null),
   });
+  private readonly other = computed(() => isOtherHero(findHero(this.data.heroes(), this.log.className()), this.cfg.config().character));
   protected readonly last = computed(() => {
+    if (this.other()) return null;
     const l = this.read.hasValue() ? levelSummary(this.read.value()) : null;
     return l && l.level + 1 >= (this.level() ?? 0) ? l : null;
   });

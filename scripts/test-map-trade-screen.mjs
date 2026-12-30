@@ -262,6 +262,13 @@ const relic = { ...emptySelection(), mods: { '#% increased maximum Honour': 20 }
   same(mods.regexPrice(), { max: 7, currency: 'mirror' }, 'abrir para editar traz o preço salvo');
   mods.openPrice(undefined);
   same([mods.regexPrice(), mods.price().max], [null, 7], 'salva sem preço: ele sai da regex e continua no Trade');
+  same(open().mods.regexPrice(), { max: 7, currency: 'mirror' }, 'e a escolha do jogador de usar o preço na regex continua guardada');
+  mods.setPrice({ currency: 'divine' });
+  same([mods.regexPrice(), open().mods.regexPrice()], [null, { max: 7, currency: 'divine' }], 'trocar a moeda depois também não desliga de vez');
+  mods.setPrice({ currency: 'mirror' });
+  mods.openPrice({ max: 7, currency: 'mirror' });
+  mods.setPrice({ inRegex: false });
+  same(open().mods.regexPrice(), null, 'desligar na tela fica guardado');
   mods.setPrice({ max: 0 });
   mods.setPrice({ max: 5 });
   same(mods.regexPrice(), { max: 5, currency: 'mirror' }, 'preço novo começa ligado');

@@ -10,6 +10,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { ObsServer } = require('../main/src/server/obs-server.cjs');
+const { accountNames, hideNames } = require('../main/src/server/obs-names.cjs');
+const WEB = path.resolve(import.meta.dirname, '../renderer/src/web');
+const templates = () => fs.readdirSync(WEB, { recursive: true }).filter((f) => /\.(html|component\.ts)$/.test(f)).map((f) => ({ file: f.replaceAll('\\', '/'), text: fs.readFileSync(path.join(WEB, f), 'utf8') }));
 
 let errors = 0;
 let checked = 0;
@@ -94,13 +97,81 @@ await test('mouse na live: realce, dica e balões são refeitos na página do OB
 
 await test('caixa do item de um pedido de compra nunca vai para a live', async () => {
   const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '..', f), 'utf8');
-  assert.match(read('main/src/server/obs-mirror.cjs'), /win === shared\.treqWin \|\| priceTip\.isTreqTip\(win\)\) return null/);
   assert.match(read('renderer/src/web/trade-requests/requests-tip.ts'), /offStream: true/);
   assert.match(read('renderer/src/web/price-check/trade/price-tip.component.ts'), /@if \(t\.offStream\) \{\s*<app-item-box class="tip rr-block"/);
 });
 
+await test('o que a janela dos pedidos e a dica dela gravam é jogado fora, e a dica volta com um quadro inteiro', async () => {
+  const { requireMain } = await import('./fixtures/test-harness.mjs');
+  const heard = {};
+  const asked = [];
+  const published = [];
+  const windowAt = (id) => ({
+    id,
+    webContents: { id, getURL: () => 'gde://price/index.html#/price-tip', on: () => undefined },
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    getBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+    getBackgroundColor: () => '',
+    getNativeWindowHandle: () => id,
+    on: () => undefined,
+  });
+  const [treq, tip] = [windowAt(1), windowAt(2)];
+  const wins = [treq, tip];
+  let ofRequests = false;
+  const bounds = { x: 0, y: 0, width: 100, height: 100 };
+  const nothing = () => undefined;
+  class FakeServer {
+    hasClients = true;
+    start() {
+      this.running = true;
+    }
+    stop = nothing;
+    setScreen = nothing;
+    setLayer = nothing;
+    hideLayer = nothing;
+    removeLayer = nothing;
+    publishApp = (name, _base, event) => published.push(event.id);
+  }
+  const mirror = requireMain('server/obs-mirror.cjs', {
+    electron: {
+      app: { on: nothing },
+      ipcMain: { on: (ch, fn) => (heard[ch] = fn), handle: nothing },
+      BrowserWindow: { getAllWindows: () => wins, getFocusedWindow: () => null, fromWebContents: (c) => wins.find((w) => w.id === c.id), fromId: (id) => wins.find((w) => w.id === id) },
+      screen: { getPrimaryDisplay: () => ({ bounds }), getDisplayMatching: () => ({ bounds }), getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
+    },
+    real: ['server/obs-focus.cjs'],
+    stubs: {
+      'app/shared.cjs': { obs: null, config: { obs: { enabled: true, key: 'k', port: 47000 } }, treqWin: treq, priceTipWin: tip, mainWin: null, hudWin: null, widgetWins: {}, lastFg: { available: true, poeFocused: true }, dragTimer: null, resizing: false },
+      'app/constants.cjs': { DRAG_MS: 16, RENDERER_DIR: 'C:/app', DEV_URL: '' },
+      'server/obs-server.cjs': { ObsServer: FakeServer },
+      'windowing/price-tip.cjs': { isTreqTip: (w) => w === tip && ofRequests },
+      'windowing/overlays.cjs': { send: (w, ch, on) => asked.push([w.id, ch, on]) },
+    },
+  });
+  const tick = () => new Promise((r) => setTimeout(r, 260));
+  const send = (win, id, type = 3) => heard['obs:app-event']({ sender: win.webContents }, { base: '', event: { id, type } });
+  mirror.registerObsIpc();
+  mirror.startObs();
+  try {
+    await tick();
+    send(tip, 'quadro', 2);
+    send(tip, 'item da Trade');
+    send(treq, 'pedido');
+    ofRequests = true;
+    send(tip, 'dica do pedido');
+    assert.deepEqual(published, ['quadro', 'item da Trade'], 'algo do pedido foi para a live');
+    ofRequests = false;
+    asked.length = 0;
+    await tick();
+    assert.deepEqual(asked, [[2, 'obs:app-view', true]], 'depois de perder mudanças a dica precisa de um quadro inteiro');
+  } finally {
+    mirror.stopObsMirror();
+  }
+});
+
 await test('nome da conta vira asterisco em qualquer texto da live, e só ele', async () => {
-  const { accountNames, hideNames } = createRequire(import.meta.url)('../main/src/server/obs-names.cjs');
   const names = accountNames({ price: { accountName: ' Lobo#4004 ' }, castles: { account: 'Lobo#4004' } });
   assert.deepEqual(names, ['Lobo#4004'], 'a mesma conta nas duas configurações conta uma vez');
   const hide = (v, n = names) => JSON.parse(hideNames(JSON.stringify(v), n));
@@ -113,6 +184,47 @@ await test('nome da conta vira asterisco em qualquer texto da live, e só ele', 
   const sent = [];
   ObsServer.prototype.publishApp.call({ clients: new Set([1]), getConfig: () => ({ price: { accountName: 'Lobo#4004' } }), broadcast: (t) => sent.push(t) }, 'main', '', { data: { textContent: 'Conta Lobo#4004' } });
   assert.match(sent[0], /Conta \*{9}/);
+});
+
+await test('link de perfil não mostra a conta, com ou sem conta salva', () => {
+  const hide = (text, names = []) => JSON.parse(hideNames(JSON.stringify({ text }), names)).text;
+  const names = accountNames({ price: { accountName: 'Lobo#4004' } });
+  for (const form of ['Lobo#4004', 'lobo-4004', 'Lobo%234004', '%22Lobo%234004%22']) assert.doesNotMatch(hide(`/invite ${form}, ok`, names), /lobo/i, form);
+  assert.doesNotMatch(hide('Jos%C3%A9-1234 e José-1234', ['José#1234']), /Jos/, 'nome com acento no endereço');
+  assert.equal(hide('Lobo-40045 e GrandeLobo-4004', names), 'Lobo-40045 e GrandeLobo-4004', 'outra conta parecida continua');
+  for (const [link, want] of [
+    ['https://poe.ninja/poe2/profile/Lobo-4004/standard/character/Xis', 'https://poe.ninja/poe2/profile/*********/standard/character/Xis'],
+    ['poe.ninja/poe2/profile/Lobo', 'poe.ninja/poe2/profile/****'],
+    ['https://poe.ninja/poe2/builds/standard/character/Lobo-4004/Xis?i=1', 'https://poe.ninja/poe2/builds/standard/character/*********/Xis?i=1'],
+    ['https://www.pathofexile.com/account/view-profile/Lobo%234004/characters', 'https://www.pathofexile.com/account/view-profile/***********/characters'],
+    ['https://br.pathofexile.com/account/xbox/view-profile/Lobo#4004', 'https://br.pathofexile.com/account/xbox/view-profile/*********'],
+    ['a\nhttps://PoE.Ninja/poe2/profile/Lobo-4004\nb', 'a\nhttps://PoE.Ninja/poe2/profile/*********\nb'],
+  ]) assert.equal(hide(link), want);
+  for (const link of ['https://mobalytics.gg/poe-2/profile/criador/guides/x', 'https://poe.ninja/poe2/economy/standard/currency', 'https://www.pathofexile.com/trade2/search/poe2/Standard/abc']) assert.equal(hide(link), link);
+  const from = Date.now();
+  hide('https://poe.ninja/poe2/builds/'.repeat(5000), names);
+  assert.ok(Date.now() - from < 300, 'muitos links colados não travam o app');
+  assert.doesNotMatch(hideNames(JSON.stringify({ attributes: { 'data-x': 'https://poe.ninja/poe2/profile/Lobo-4004' } }), []), /Lobo/, 'em qualquer atributo');
+});
+
+await test('campo que recebe link: o do perfil do jogador vai com asteriscos, os outros estão na lista', () => {
+  const fields = templates().flatMap(({ file, text }) => (text.match(/<(?:input|textarea)\b(?:"[^"]*"|[^">])*>/g) ?? []).map((tag) => ({ file, tag })));
+  const links = fields.filter(({ tag }) => /type="url"|https?:\/\/|linkPh|\.link\.(?:url|title)|follow\.import\.placeholder|character\.placeholder/.test(tag));
+  const isPrivate = ({ tag }) => /\bdata-obs-private\b/.test(tag);
+  const count = (list) => list.reduce((n, { file }) => ({ ...n, [file]: (n[file] ?? 0) + 1 }), {});
+  assert.deepEqual(count(links.filter(isPrivate)), { 'builds/follow/follow-import.component.ts': 1, 'my-character/character-paste.component.ts': 1, 'submissions/build-editor.component.html': 1 });
+  // A search of the Trade site, a video or a link to publish: no account in it, and a profile pasted there by mistake loses the name on the way out.
+  assert.deepEqual(count(links.filter((l) => !isPrivate(l))), { 'live-search/live-search.component.html': 1, 'submissions/block-editor.component.html': 2, 'submissions/build-editor.component.html': 1, 'upgrader/search-options.component.html': 1 });
+});
+
+await test('dica e exemplo de um campo escondido nem saem do app', async () => {
+  const { blankHints } = await import('../renderer/src/web/background/obs-css.ts');
+  const secret = 'C:\\Users\\Fulano\\Client.txt';
+  const page = { id: 1, attributes: { title: 'Ajuda' }, childNodes: [{ id: 2, attributes: { title: secret, class: 'st-item' }, childNodes: [{ id: 3, attributes: { placeholder: secret } }] }] };
+  blankHints(page, (id) => id > 1);
+  assert.deepEqual(page, { id: 1, attributes: { title: 'Ajuda' }, childNodes: [{ id: 2, attributes: { title: '', class: 'st-item' }, childNodes: [{ id: 3, attributes: { placeholder: '' } }] }] });
+  const view = fs.readFileSync(path.join(WEB, 'background/obs-app-view.service.ts'), 'utf8');
+  assert.match(view, /data\.attributes/, 'a dica que muda depois também');
 });
 
 await test('caminho mostrado na tela não leva a pasta do usuário do Windows', async () => {
@@ -159,7 +271,7 @@ await test('fluxo manda a versão e cada janela com ordem, canto e fundo', async
   server.setLayer('w9', { x: 0, y: 0, w: 100, h: 50 }, 2, { round: 0, bg: '' });
   server.hideLayer('w9');
   const ev = events((await get(`/obs-api/events?key=${KEY}`, { waitMs: 300 })).body);
-  assert.deepEqual(ev[0], { event: 'ver', data: 18 });
+  assert.deepEqual(ev[0], { event: 'ver', data: 19 });
   const main = ev.find((e) => e.event === 'layer' && e.data.name === 'main').data;
   assert.deepEqual(main, { name: 'main', x: 10, y: 20, w: 1320, h: 822, z: 1, round: 8, bg: '#181613' });
   const item = ev.find((e) => e.event === 'layer' && e.data.name === 'w7').data;
@@ -218,6 +330,64 @@ await test('app fechado ou OBS desligado nas Configurações: as janelas saem da
   await connect();
   assert.equal(screen.kids.length, open, 'as janelas não voltam sozinhas');
   assert.equal(page.reloads, 0, 'a página recarrega sem precisar');
+});
+
+await test('depois da rolagem o realce vai para a linha que ficou debaixo do mouse', async () => {
+  const [, script] = /<script>([\s\S]*)<\/script>/.exec((await get('/')).body);
+  let timers = [];
+  const run = () => {
+    const now = timers;
+    timers = [];
+    now.forEach((fn) => fn());
+  };
+  const row = () => {
+    const on = new Set();
+    return { on, parentElement: null, closest: () => null, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c) } };
+  };
+  const [before, after] = [row(), row()];
+  let under = before;
+  let looks = 0;
+  const heard = {};
+  const doc = { images: [], querySelectorAll: () => [], elementFromPoint: () => (looks++, under), addEventListener: (type, fn) => (heard[type] = fn) };
+  class Replayer {
+    iframe = { contentDocument: doc };
+    wrapper = { style: {} };
+    ready = [];
+    on(type, fn) {
+      if (type === 'fullsnapshot-rebuilded') this.ready.push(fn);
+    }
+    startLive() {}
+    addEvent(e) {
+      if (e.type === 2) this.ready.forEach((fn) => fn());
+    }
+  }
+  let source;
+  class EventSource {
+    heard = {};
+    constructor() {
+      source = this;
+    }
+    addEventListener(type, fn) {
+      this.heard[type] = fn;
+    }
+  }
+  const element = () => ({ style: {}, appendChild: () => undefined, remove: () => undefined });
+  const rrweb = { Replayer };
+  vm.runInNewContext(script, { window: { rrweb }, rrweb, HTMLElement: class {}, document: { getElementById: element, createElement: element, head: element() }, location: { search: '?key=x' }, URLSearchParams, EventSource, setTimeout: (fn) => timers.push(fn), clearTimeout() {}, addEventListener() {}, innerWidth: 1600, innerHeight: 900 });
+  const get2 = (type, data) => source.heard[type]({ data: JSON.stringify(data) });
+  get2('layer', { name: 'main', x: 0, y: 0, w: 100, h: 100, z: 1 });
+  get2('app', { w: 'main', e: { type: 4, data: { width: 100, height: 100 } } });
+  get2('app', { w: 'main', e: { type: 2, data: {} } });
+  get2('cur', { i: true, x: 0.5, y: 0.5, d: false });
+  run();
+  assert.ok(before.on.has(':hover'));
+  // The player glides to the new place long after the recorded change arrived.
+  under = after;
+  looks = 0;
+  for (let i = 0; i < 10; i++) heard.scroll?.();
+  run();
+  assert.deepEqual([before.on.has(':hover'), after.on.has(':hover')], [false, true], 'realce ficou na linha antiga');
+  assert.equal(looks, 1, 'uma conta só para várias rolagens seguidas');
 });
 
 await test('dica com caminho de pasta (nome do Windows) não vai para a live', () => {

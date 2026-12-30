@@ -130,6 +130,35 @@ const mail = classes.get('Body_Armours_str_dex_int').bases.find((b) => b.name ==
 await state.importText(copied('Body Armours', mail, [['Prefix', '+92(85-99) to maximum Life'], ['Prefix', '16(16-19)% increased Rarity of Items found'], ['Suffix', '10(9-12)% increased Cast Speed']]));
 same([picked()[0], state.item().mods.length, state.toast()?.text], ['Grasping Mail', 3, 'craft.import.ok'], 'Grasping Mail copiada fica com os modificadores de anel');
 
+// Two items pasted one after the other: the first one takes longer to load, and the last one stays.
+{
+  const load = state.loadClass;
+  const slow = Promise.withResolvers();
+  state.loadClass = async (slug) => (/^Rings/.test(slug) && (await slow.promise), load.call(state, slug));
+  const ring = classes.get('Rings').bases[0];
+  const first = state.importText(copied('Rings', ring, []));
+  await state.importText(copied('Body Armours', mail, []));
+  slow.resolve();
+  same([await first, state.item().base.name], [true, 'Grasping Mail'], 'colar outro item enquanto o primeiro abre: fica o último');
+
+  const wait = Promise.withResolvers();
+  state.loadClass = async (slug) => (/^Rings/.test(slug) && (await wait.promise), load.call(state, slug));
+  const late = state.importText(copied('Rings', ring, []));
+  await state.pickClass('Belts');
+  wait.resolve();
+  await late;
+  same([state.slug(), state.loading()], ['Belts', false], 'escolher outra classe enquanto o item abre: fica a classe escolhida');
+
+  const picked = Promise.withResolvers();
+  state.loadClass = async (slug) => (slug === 'Belts' && (await picked.promise), load.call(state, slug));
+  const pick = state.pickClass('Belts');
+  await state.importText(copied('Body Armours', mail, []));
+  picked.resolve();
+  await pick;
+  same([state.item().base.name, state.loading()], ['Grasping Mail', false], 'colar um item enquanto a classe abre: o aviso de carregando sai');
+  state.loadClass = load;
+}
+
 // Sockets go one under the other only where the picture of the game is one square wide.
 const widthOf = (file) => {
   const b = fs.readFileSync(path.join(ROOT, 'renderer/public', file));

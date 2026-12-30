@@ -74,25 +74,37 @@ const rangesOf = (text: string): (readonly [number, number])[] =>
     return [Math.min(...ends), Math.max(...ends)] as const;
   });
 
-// The rows importItem looks at, by their text without the numbers.
-function rowsByText(data: CraftClassData): Map<string, Known[]> {
+type RowsByText = Map<string, Known[]>;
+type Add = (rows: readonly CraftRow[], origin: Origin) => void;
+
+function byText(fill: (add: Add) => void): RowsByText {
   const out = new Map<string, Known[]>();
-  const add = (rows: readonly CraftRow[], origin: Origin): void => {
+  fill((rows, origin) => {
     for (const row of rows) {
       const key = keyOf(row.en);
       out.set(key, [...(out.get(key) ?? []), { row, origin, ranges: rangesOf(row.en) }]);
     }
-  };
-  add(data.mods, '');
-  add(data.desecrated, 'Desecrated ');
-  add(data.essences.map((r) => essenceRow(r, data)), 'Crafted ');
+  });
   return out;
 }
+
+const ENCHANTS = new Set(['corrupted', 'sacrifice']);
+const sourcesOf = (data: CraftClassData, enchants: boolean): CraftRow[] => (data.sources ?? []).filter((s) => ENCHANTS.has(s.id) === enchants).flatMap((s) => s.rows);
+
+// The rows importItem looks at, by their text without the numbers.
+const rowsByText = (data: CraftClassData): RowsByText =>
+  byText((add) => {
+    add(data.mods, '');
+    add(data.desecrated, 'Desecrated ');
+    add(data.essences.map((r) => essenceRow(r, data)), 'Crafted ');
+    add(sourcesOf(data, false), '');
+    add([...(data.alloys ?? []), ...(data.liquids ?? [])], 'Crafted ');
+  });
 
 const distance = (v: number, [low, high]: readonly [number, number]): number => (v < low ? low - v : v > high ? v - high : 0) / Math.max(1, Math.abs(high));
 
 // Every row these lines can be, the closest first; the tags PoB wrote decide the side and the origin.
-function matches(lines: Line[], rows: Map<string, Known[]>): Match[] {
+function matches(lines: Line[], rows: RowsByText): Match[] {
   const text = lines.map((l) => l.text).join('\n');
   const values = rangesOf(text).map(([v]) => v);
   const { tags } = lines[0];
@@ -143,24 +155,31 @@ function readMods(lines: readonly Line[], data: CraftClassData): Match[] {
   return best;
 }
 
-function modText({ lines, known, values }: Match, tiers: Map<string, number>): string {
-  const { tags, text } = lines[0];
+// Written on the row's own text, so its range (and the tier) comes along; the value may be outside it.
+function shownText({ lines, known, values }: Match): string {
+  if (!known) return lines[0].text;
+  let i = 0;
+  return known.row.en.replace(NUMBER, (whole, sign: string, low?: string, high?: string) => {
+    const at = i++;
+    const [min, max] = known.ranges[at];
+    const range = low === undefined || high === undefined ? (values[at] === min ? '' : `(${min})`) : `(${min}-${max})`;
+    return range ? `${sign === '+' && values[at] >= 0 ? '+' : ''}${values[at]}${range}` : whole;
+  });
+}
+
+function enchantText(line: Line, rows: RowsByText): string {
+  const [match] = matches([line], rows);
+  return match ? `{ Corruption Enhancement }\n${shownText(match)}` : `{ Enhancement }\n${line.text}`;
+}
+
+function modText(match: Match, tiers: Map<string, number>): string {
+  const { lines, known } = match;
+  const { tags } = lines[0];
   const origin = ORIGIN.find(([tag]) => tags.includes(tag))?.[1] ?? known?.origin ?? '';
   const side = known ? known.row.gen === 1 : !tags.includes('{suffix}');
-  let i = 0;
-  // Written on the row's own text, so its range (and the tier) comes along.
-  const shown = known
-    ? known.row.en.replace(NUMBER, (whole, sign: string, low?: string, high?: string) => {
-        const at = i++;
-        if (low === undefined || high === undefined) return whole;
-        const [min, max] = known.ranges[at];
-        const value = Math.max(min, Math.min(max, values[at]));
-        return `${sign === '+' && value >= 0 ? '+' : ''}${value}(${min}-${max})`;
-      })
-    : text;
   // A row of fixed numbers is only told apart by its tier.
   const tier = known ? ` (Tier: ${tierOf(tiers, known.row)})` : '';
-  return `{ ${origin}${side ? 'Prefix' : 'Suffix'} Modifier ""${tier} }\n${shown}`;
+  return `{ ${origin}${side ? 'Prefix' : 'Suffix'} Modifier ""${tier} }\n${shownText(match)}`;
 }
 
 function baseOf([rarity, name = '', base = '']: readonly string[], data: CraftClassData): CraftBase | undefined {
@@ -179,13 +198,17 @@ function pobToGameText(raw: string, data: CraftClassData): string {
   const at = lines.findIndex((l) => /^Implicits: \d/.test(l));
   const count = at < 0 ? 0 : Number(/\d+/.exec(lines[at])![0]);
   const after = at < 0 ? [] : lines.slice(at + 1);
-  const implicits = after.slice(0, count).map(readLine).filter((l) => !/\{(?:rune|enchant)\}/.test(l.tags));
+  const fixed = after.slice(0, count).map(readLine).filter((l) => !l.tags.includes('{rune}'));
+  const isEnchant = (l: Line): boolean => l.tags.includes('{enchant}');
+  const implicits = fixed.filter((l) => !isEnchant(l));
+  const enchantRows = byText((add) => add(sourcesOf(data, true), ''));
   const tiers = tierMap(dataFor(data, base));
   const mods = readMods(after.slice(count).filter((l) => !FLAG.test(l)).map(readLine), data);
   const sections = [
     [`Item Class: ${data.title.en}`, `Rarity: ${rarity[0].toUpperCase()}${rarity.slice(1)}`, ...(rarity === 'rare' ? [lines[1]] : []), base.name].join('\n'),
     field('Sockets') && `Sockets: ${field('Sockets')}`,
     `Item Level: ${field('Item Level') || 82}`,
+    fixed.filter(isEnchant).map((l) => enchantText(l, enchantRows)).join('\n'),
     implicits.map((l) => `{ Implicit Modifier }\n${l.text}`).join('\n'),
     mods.map((m) => modText(m, tiers)).join('\n'),
     ...lines.filter((l) => FLAG.test(l)),

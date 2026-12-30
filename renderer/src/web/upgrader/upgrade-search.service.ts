@@ -8,6 +8,7 @@ import { readItemText } from '../compare/item-text';
 import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
 import { WaystoneTradeService } from '../map-check/waystone-trade.service';
+import { siteErrorKey } from '../price-check/trade/site-error';
 import type { SelectOption } from '../ui/select.component';
 import { screenSlot, slotKey } from './gear-slots';
 import { DEFAULT_WEIGHTS, MAX_PAGES, PobUpgradeStore } from './pob-upgrade.store';
@@ -179,10 +180,13 @@ export class UpgradeSearchService {
     return Number.isFinite(v) ? v.toLocaleString(this.i18n.locale(), { maximumFractionDigits: digits }) : '0';
   }
 
-  // The PoB2 engine answers in English, so known codes get the interface text; TRADER_ERROR messages are already localized.
-  private errorText(res: { error: string; code?: string }): string {
+  // The PoB2 engine answers in English, so known codes get the interface text; so does what the trade site refuses.
+  private errorText(res: { error: string; code?: string; status?: number }): string {
     const code = res.code || '';
-    if (code === 'TRADER_ERROR') return res.error;
+    if (code === 'TRADER_ERROR') {
+      const key = siteErrorKey(res);
+      return key ? this.i18n.t(key) : res.error;
+    }
     for (const key of [`pob.up.err.${code}`, `compare.err.${code}.body`]) {
       const t = this.i18n.t(key);
       if (code && t !== key) return t;

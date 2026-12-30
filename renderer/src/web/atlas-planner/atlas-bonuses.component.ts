@@ -22,7 +22,7 @@ import type { AtlasBonusRow } from './atlas-types';
               @if (r.label) {
                 <b class="who">{{ r.label }}:</b>
               }
-              <span>@for (p of parts(r.text); track $index) {<span [class.num]="$odd">{{ p }}</span>}</span>
+              <span class="text">@for (p of parts(r.text); track $index) {<span [class.num]="$odd">{{ p }}</span>}</span>
               @if (r.times > 1) {
                 <b class="times">×{{ r.times }}</b>
               }
@@ -72,6 +72,10 @@ import type { AtlasBonusRow } from './atlas-types';
     b {
       font-weight: 400;
       color: #f1c97c;
+    }
+    // A bonus with a list has one item in each line.
+    .text {
+      white-space: pre-line;
     }
     .who {
       margin-right: 4px;

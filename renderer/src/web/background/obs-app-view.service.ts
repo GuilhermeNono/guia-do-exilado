@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, Signal, effect, inject, signal, untracked } from '@angular/core';
 import { bridge } from './bridge';
-import { FOCUS_MARK, RecordedNode, absoluteUrls, restoreCss } from './obs-css';
+import { FOCUS_MARK, RecordedNode, absoluteUrls, blankHints, restoreCss } from './obs-css';
 
 /** Only counts while the window changes: an idle window sends nothing. */
 const FULL_FRAME_EVERY_MS = 10 * 60 * 1000;
@@ -9,7 +9,7 @@ const CANVAS_MS = 250;
 const CANVAS_MAX_W = 1600;
 const CANVAS_QUALITY = 0.85;
 
-/** Fields inside [data-obs-private] (the player's account) show as asterisks in OBS; everything else shows as typed. */
+/** Fields inside [data-obs-private] (the player's account or a link to it) show as asterisks in OBS; everything else shows as typed. */
 export const maskPrivate = (text: string, el?: Element | null): string => (el?.closest('[data-obs-private]') ? '*'.repeat(text.length) : text);
 
 const markFocus = (el: Element | null): void => {
@@ -93,9 +93,11 @@ export class ObsAppViewService {
     this.stop = this.rr.record({
       emit: (event) => {
         // Full frame or added nodes (0 = DOM change).
-        const data = event.data as { node?: RecordedNode; source?: number; adds?: { node: RecordedNode }[] };
-        if (event.type === 2 && data.node) restoreCss(data.node, this.cssOf);
-        else if (event.type === 3 && data.source === 0) for (const add of data.adds ?? []) restoreCss(add.node, this.cssOf);
+        const data = event.data as { node?: RecordedNode; source?: number; adds?: { node: RecordedNode }[]; attributes?: RecordedNode[] };
+        const change = event.type === 3 && data.source === 0;
+        const nodes = event.type === 2 && data.node ? [data.node] : change ? (data.adds ?? []).map((add) => add.node) : [];
+        for (const node of nodes) restoreCss(node, this.cssOf);
+        for (const node of change ? [...nodes, ...(data.attributes ?? [])] : nodes) blankHints(node, this.isPrivate);
         bridge.obs.appEvent({ base: document.baseURI, event });
       },
       // Sends every field through maskPrivate.
@@ -109,6 +111,11 @@ export class ObsAppViewService {
     if (!this.stop) throw new Error('rrweb record returned nothing');
     this.recording.set(true);
   }
+
+  private readonly isPrivate = (id: number): boolean => {
+    const el = this.rr?.record.mirror.getNode(id);
+    return el instanceof Element && !!el.closest('[data-obs-private]');
+  };
 
   private readonly cssOf = (id: number): string => {
     const el = this.rr?.record.mirror.getNode(id);

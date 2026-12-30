@@ -10,7 +10,7 @@ import type { AtlasStage } from './atlas-types';
 
 // Same widths as the @container rules in the style sheet.
 const NARROW = 1230;
-const SMALL = 920;
+const TITLE_LOW = 1130;
 
 @Component({
   selector: 'app-atlas-build',
@@ -24,18 +24,18 @@ export class AtlasBuildComponent {
   protected readonly store = inject(AtlasStore);
   private readonly i18n = inject(I18n);
   protected readonly panel = signal(true);
-  private readonly room = signal<'wide' | 'narrow' | 'small'>('wide');
+  private readonly room = signal<'wide' | 'narrow' | 'low'>('wide');
   protected readonly active = this.store.activeTreeId;
   protected readonly insets = computed<Insets>(() => {
     const room = this.room();
-    // In a small window the title goes under the buttons.
-    return { left: 70, top: room === 'small' ? 108 : 64, right: !this.panel() ? 16 : room === 'wide' ? 336 : 288, bottom: 108 };
+    // With little room the title goes under the buttons.
+    return { left: 70, top: room === 'low' ? 108 : 64, right: !this.panel() ? 16 : room === 'wide' ? 336 : 288, bottom: 108 };
   });
 
   // The way to pick nodes without the mouse, and to find the ones out of view.
   protected readonly results = computed(() => {
     const found = this.store.found();
-    if (!found) return [];
+    if (!found) return null;
     const taken = new Set(this.store.activeAlloc().nodes);
     return (this.store.activeTree()?.nodes ?? []).filter((n) => found.has(n.id)).map((n) => ({ id: n.id, name: nodeName(n, this.store.usePt()), taken: taken.has(n.id) }));
   });
@@ -50,7 +50,7 @@ export class AtlasBuildComponent {
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    const ro = new ResizeObserver(() => this.room.set(host.clientWidth <= SMALL ? 'small' : host.clientWidth <= NARROW ? 'narrow' : 'wide'));
+    const ro = new ResizeObserver(() => this.room.set(host.clientWidth <= TITLE_LOW ? 'low' : host.clientWidth <= NARROW ? 'narrow' : 'wide'));
     ro.observe(host);
     inject(DestroyRef).onDestroy(() => ro.disconnect());
   }

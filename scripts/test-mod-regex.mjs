@@ -95,6 +95,20 @@ for (const id of BASE_CLASS_IDS) {
   }
 }
 
+// The affix of a magic item next to another base's name ("Anointed Adorned Gloves") lights up only that base.
+for (const id of ['gloves', 'amulets', 'staves']) {
+  const data = JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+  for (const lang of ['en', 'pt']) {
+    const tokens = modTokens(data, lang);
+    const magic = data.bases.map((b) => ({ base: b[lang], names: data.affixes[lang].map((a) => (lang === 'pt' || a.startsWith('of ') ? `${b[lang]} ${a}` : `${a} ${b[lang]}`)) }));
+    for (const b of data.bases) {
+      const rx = new RegExp(tokens.base(b.en), 'i');
+      const hit = magic.filter((m) => !m.base.includes(b[lang])).flatMap((m) => m.names).find((n) => rx.test(n));
+      if (hit) fail(`${id} ${lang}: base "${rx.source}" de "${b[lang]}" acende o mágico "${hit}"`);
+    }
+  }
+}
+
 // Lines from runes and alloys, seen on real items.
 for (const [id, key, line] of [
   ['helmets', '+# to maximum Life', 'Regenerate 0.35% of maximum Life per second'],

@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, type Signal, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { BuildsService, type BuildCreator } from '../builds/builds.service';
@@ -73,9 +73,17 @@ export class GuidesState {
   }
   // Preview and approval: also what a reader only gets in the other game language or through a screen reader.
   readonly showAll = signal(false);
-  readonly guide = computed<Guide | null>(() => this.all().find((g) => g.id === this.openId()) ?? null);
+  private readonly latest = computed<Guide | null>(() => this.all().find((g) => g.id === this.openId()) ?? null);
+  // A new version only takes the place of the one being read when its text is here.
+  readonly guide: Signal<Guide | null> = linkedSignal<Guide | null, Guide | null>({
+    source: this.latest,
+    computation: (now, before) => {
+      const was = before?.value;
+      return now && was?.id === now.id && this.hasText(was) && !this.hasText(now) ? was : now;
+    },
+  });
 
-  private readonly openHash = computed(() => this.guide()?.hash);
+  private readonly openHash = computed(() => this.latest()?.hash);
   // Also when the open guide gets a new version from a refreshed list.
   private readonly loadOpen = effect(() => {
     if (this.openHash()) untracked(() => this.loadBody());
@@ -89,8 +97,8 @@ export class GuidesState {
 
   // '' = the text is here; 'loading'; else what went wrong.
   readonly bodyState = computed(() => {
-    const hash = this.guide()?.hash;
-    return !hash || this.feed.bodies()[hash] ? '' : this.feed.bodyErrors()[hash] || 'loading';
+    const g = this.guide();
+    return !g || this.hasText(g) ? '' : this.feed.bodyErrors()[g.hash!] || 'loading';
   });
 
   readonly isAbout = computed(() => this.chapter() < 0);
@@ -142,8 +150,12 @@ export class GuidesState {
     return at >= 0 && !this.isDone(g.id) ? Math.min(at, g.chapters.length - 1) : -1;
   }
 
+  private hasText(g: Guide): boolean {
+    return !g.hash || !!this.feed.bodies()[g.hash];
+  }
+
   loadBody(): void {
-    const hash = this.guide()?.hash;
+    const hash = this.openHash();
     if (hash) void this.feed.loadBody(hash);
   }
 

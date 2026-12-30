@@ -86,11 +86,12 @@ function solidBackground(win) {
   return win === shared.mainWin ? String(win.getBackgroundColor() || '') : '';
 }
 
+// Trade requests show buyers' names and prices: never on stream.
+const isPrivateWindow = (win) => win === shared.treqWin || priceTip.isTreqTip(win);
+
 // HUD, timer and notes show whenever on; other windows only while on screen. Focus is checked apart (focusAllows).
 function obsPlace(win) {
-  if (!win || win.isDestroyed() || !isAppPage(win)) return null;
-  // Trade requests show buyers' names and prices: never on stream.
-  if (win === shared.treqWin || priceTip.isTreqTip(win)) return null;
+  if (!win || win.isDestroyed() || !isAppPage(win) || isPrivateWindow(win)) return null;
   const kind = widgetKind(win);
   if (win === shared.hudWin) {
     if (!hudWanted()) return null;
@@ -307,6 +308,11 @@ function registerObsIpc() {
     const win = BrowserWindow.fromWebContents(e.sender);
     const st = win && recs.get(win.id);
     if (!st?.on) return;
+    // The tip changes owner between two checks: what is dropped here is made up for by a new full frame.
+    if (isPrivateWindow(win)) {
+      Object.assign(st, { got: false, askedAt: 0, asks: 0 });
+      return;
+    }
     // Re-asked every second while it fails: written once per recording.
     if (typeof payload.error === 'string') {
       if (!st.errLogged) dlog('obs: gravação falhou', { w: st.name, msg: payload.error.slice(0, 160) });

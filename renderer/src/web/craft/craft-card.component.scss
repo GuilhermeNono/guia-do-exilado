@@ -231,6 +231,11 @@
   animation: flash 1.4s ease-out;
 }
 
+// A modifier can have two lines.
+.mod .txt {
+  white-space: pre-line;
+}
+
 .mod.des .txt {
   color: #d9a2ff;
 }

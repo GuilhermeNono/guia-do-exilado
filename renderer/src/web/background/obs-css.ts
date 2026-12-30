@@ -18,6 +18,15 @@ export const absoluteUrls = (css: string, base: string): string =>
     return NOT_RELATIVE.test(url) ? all : `url("${new URL(url, base).href}")`;
   });
 
+const HINTS = ['title', 'placeholder'];
+
+/** What a private element says in a hint (the account, a folder with the Windows user) stays out of the recording. */
+export function blankHints(node: RecordedNode, isPrivate: (id: number) => boolean): void {
+  const hints = HINTS.filter((name) => node.attributes?.[name]);
+  if (hints.length && isPrivate(node.id)) for (const name of hints) node.attributes![name] = '';
+  for (const child of node.childNodes ?? []) blankHints(child, isPrivate);
+}
+
 /** On the element in use while OBS records ("key" = focus ring): the page in OBS never has the focus. */
 export const FOCUS_MARK = 'data-obs-focus';
 

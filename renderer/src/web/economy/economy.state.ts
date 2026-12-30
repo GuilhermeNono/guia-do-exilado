@@ -98,6 +98,8 @@ export class EconomyState {
   private readonly loads = signal(0);
   readonly busy = computed(() => this.loads() > 0);
   readonly error = signal('');
+  // Opened without internet: not even the league is known, so no tab has anything to load.
+  readonly unreachable = computed(() => !this.league() && !!this.error());
   readonly refreshed = signal<RefreshResult>('');
   readonly sortKey = signal<SortKey>('div');
   readonly sortDesc = signal(true);

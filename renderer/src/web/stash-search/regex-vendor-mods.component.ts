@@ -34,8 +34,19 @@ export class RegexVendorModsComponent {
       .filter((g): g is VendorGroup => !!g);
     const cls = this.state.classes();
     const only = this.onlyMarked();
+    const words = q.split(/\s+/);
+    const named = (...names: { en: string; pt: string }[]) =>
+      (['en', 'pt'] as const).some((l) => {
+        const text = plainText(names.map((n) => n[l]).join(' '));
+        return words.every((w) => text.includes(w));
+      });
     return groups
-      .map((g) => ({ ...g, options: g.options.filter((o) => optionAllowed(cls, g.id, o.id) && (!only || this.state.isOn(g.id, o.id)) && (!q || plainText(o.en).includes(q) || plainText(o.pt).includes(q))) }))
+      .map((g) => {
+        const shown = g.options.filter((o) => optionAllowed(cls, g.id, o.id) && (!only || this.state.isOn(g.id, o.id)));
+        const found = shown.filter((o) => named(o));
+        // "Resist. a fogo" is found by the name of its group.
+        return { ...g, options: found.length ? found : shown.filter((o) => named(o, g)) };
+      })
       .filter((g) => g.options.length);
   });
 

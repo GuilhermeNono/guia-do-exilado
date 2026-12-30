@@ -223,7 +223,7 @@ test('Perfect Transmute → Perfect Aug → Perfect Regal → Perfect Exalt: mod
     const x = apply(it, S, cur('exalt:perfect'), om('om-gr-exal'));
     if (x.ok) assert.ok(x.added.every((m) => minLevelOk(m.row, 50, load(S).mods, 82)));
   }
-  assert.equal(apply(fresh(S, 45), S, cur('transmute:perfect')).key, 'craft.err.noPool');
+  assert.equal(apply(fresh(S, 45), S, cur('transmute:perfect')).key, 'craft.err.ilvlLow');
 });
 
 // 6. Alchemy and Regal omens.

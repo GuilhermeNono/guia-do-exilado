@@ -9,6 +9,7 @@ const APP = 'guia-do-exilado';
 const KIND = 'atlas-planner';
 const CODE_MAX = 60_000;
 const LIST_ITEM_MAX = 120;
+const OWN_KEYS = /"(?:stages|trees)"/;
 
 export const cleanName = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '');
 export const cleanStageLabel = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, STAGE_LABEL_MAX) : '');
@@ -134,6 +135,19 @@ function fromPoe2dbUrl(text: string, dataset: AtlasDataset): AtlasPlan | null {
   return planFromNodeIds(dataset, [...nodeIds]);
 }
 
+const ONLY_NUMBERS = /^\s*(?:(?:id|node)s?\s*:)?[\d\s,;|/"'()[\]*•#.-]+$/i;
+const LINK = /https?:\/\/[^\s"'<>]+/gi;
+
+function isJsonList(text: string): boolean {
+  if (!text.includes('[')) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Generic extractor: accepts pasted JSON (e.g. Mobalytics/Maxroll tree payload) or comma-separated IDs/names.
 function fromNodeListOrJson(text: string, dataset: AtlasDataset): AtlasPlan | null {
   const allValid = new Map<number, AtlasTreeId>();
@@ -151,13 +165,11 @@ function fromNodeListOrJson(text: string, dataset: AtlasDataset): AtlasPlan | nu
 
   const matchedIds = new Set<number>();
   // 1) Try explicit numeric node IDs (4-5 digits matching valid PoE2 Atlas/Genesis IDs).
-  // In a sentence a number is a price or a percentage, not a node.
-  const isData = /[[{]|node-\d/i.test(text) || !/\p{L}{2,}\s+\p{L}{2,}/u.test(text);
-  if (isData) {
-    for (const m of text.matchAll(/\b(\d{3,5})\b/g)) {
-      const id = Number(m[1]);
-      if (allValid.has(id)) matchedIds.add(id);
-    }
+  // Inside any other text a number is a price or a percentage, not a node.
+  const ids = ONLY_NUMBERS.test(text) || isJsonList(text) ? /\b(\d{3,5})\b/g : /\bnode-(\d{3,5})\b/gi;
+  for (const m of text.matchAll(ids)) {
+    const id = Number(m[1]);
+    if (allValid.has(id)) matchedIds.add(id);
   }
   // 2) Also match exact notable/keystone names in EN or PT-BR (useful when pasting a guide list).
   let rest = text.toLowerCase();
@@ -203,6 +215,7 @@ export function fromCode(raw: string, dataset: AtlasDataset): AtlasPlan | null {
   const text = raw.trim();
   if (!text || text.length > CODE_MAX) return null;
   // Our own code cut short still has valid numbers in it: opening those would bring half a plan.
-  if (text.includes(KIND) || text.includes(APP)) return fromNativeJson(text, dataset);
-  return fromPoe2dbUrl(text, dataset) ?? fromNodeListOrJson(text, dataset);
+  if (text.includes(KIND) || text.includes(APP) || OWN_KEYS.test(text)) return fromNativeJson(text, dataset);
+  // The numbers in the address of another site are not nodes.
+  return fromPoe2dbUrl(text, dataset) ?? fromNodeListOrJson(text.replace(LINK, ' '), dataset);
 }

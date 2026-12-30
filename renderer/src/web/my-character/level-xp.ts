@@ -27,6 +27,13 @@ export interface LevelSummary {
   xpPerMap: number;
 }
 
+// The class in the log against the one of the pasted code: true only when they cannot be the same character.
+export function isOtherHero(log: { base: string; ascendancy: string } | null, pasted: { className?: string; ascendancy?: string } | null | undefined): boolean {
+  if (!log || !pasted?.className) return false;
+  const ascendancy = /^none$/i.test(pasted.ascendancy ?? '') ? '' : pasted.ascendancy;
+  return log.base !== pasted.className || (!!log.ascendancy && !!ascendancy && log.ascendancy !== ascendancy);
+}
+
 export const xpOfLevel = (level: number): number => (TOTAL_XP[level] ?? 0) - (TOTAL_XP[level - 1] ?? 0);
 
 export function levelSummary(last: LastLevel | null): LevelSummary | null {

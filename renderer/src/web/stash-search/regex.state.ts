@@ -9,7 +9,7 @@ import { type LibrarySel, REGEX_LIBRARY } from './regex-library';
 import { ModRegexStore } from './mod-regex.store';
 import { cleanSel, isModSel } from './saved-sel';
 import { VendorChoicesStore } from './vendor-choices.store';
-import { recoverVendorSel } from './vendor-regex-recover';
+import { recoverVendorSel, refreshSavedSearches } from './vendor-regex-recover';
 import { type VendorGroup, optionAllowed } from './vendor-regex';
 
 export type RegexView = 'create' | 'lib';
@@ -264,6 +264,8 @@ export class RegexState {
       return this.importFailed();
     }
     if (!items.length) return this.importFailed();
+    // Before the comparison: the ones already saved were fixed when the app opened.
+    items = refreshSavedSearches(items) ?? items;
     const sig = (s: SavedString) => `${s.kind ?? ''} ${JSON.stringify(s.variants)}`;
     // Skips searches already saved and repeats inside the collection itself.
     const have = new Set(this.cfg.config().regex.saved.map(sig));

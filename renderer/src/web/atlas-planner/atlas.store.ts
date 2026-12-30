@@ -435,6 +435,7 @@ export class AtlasStore {
   }
 
   async copyCode(): Promise<void> {
+    if (!this.dataset()) return;
     const code = toCode(this.plan());
     await bridge.clipboard.write(code);
     this.showToast(this.i18n.t('atlas.copied'));
@@ -453,7 +454,8 @@ export class AtlasStore {
 
   save(rawName: string, asNew: boolean, notes = this.plan().notes): boolean {
     const name = cleanName(rawName);
-    if (!name) return false;
+    // Without the trees the plan here is empty: it would go over the player's own.
+    if (!name || !this.dataset()) return false;
     const list = this.saved();
     const editing = !asNew ? this.openSaved() : null;
     if (!editing && list.length >= ATLAS_SAVED_MAX) return false;

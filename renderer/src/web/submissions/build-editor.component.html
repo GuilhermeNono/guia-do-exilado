@@ -4,7 +4,7 @@
       <div class="box">
         <h3>{{ 'content.link.title' | t }}</h3>
         <div class="row">
-          <div class="f" style="flex: 1 1 16rem"><input maxlength="400" spellcheck="false" placeholder="https://" [value]="page()" [attr.aria-label]="'content.link.title' | t" (input)="page.set($any($event.target).value); setLinks()" /></div>
+          <div class="f" style="flex: 1 1 16rem"><input data-obs-private maxlength="400" spellcheck="false" placeholder="https://" [value]="page()" [attr.aria-label]="'content.link.title' | t" (input)="page.set($any($event.target).value); setLinks()" /></div>
           <button type="button" class="btn primary" [disabled]="!page().trim() || reading()" [attr.aria-busy]="reading() || null" (click)="fill()"><app-icon name="bolt" [size]="16" /> {{ (reading() ? 'content.link.busy' : 'content.link.fill') | t }}</button>
         </div>
         @if (readError(); as err) {

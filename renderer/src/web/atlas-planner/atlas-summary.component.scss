@@ -274,6 +274,7 @@ em {
 .text {
   margin: 0 0 14px;
   white-space: pre-line;
+  overflow-wrap: anywhere;
   line-height: 1.4;
   color: var(--text-2);
 }

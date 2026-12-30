@@ -116,6 +116,7 @@ export class CraftState {
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   // A slower answer for an older class choice is ignored.
   private classReq = 0;
+  private importReq = 0;
 
   gt(key: string): string {
     return this.game.term(key);
@@ -291,15 +292,21 @@ export class CraftState {
   }
 
   async importText(raw: string): Promise<boolean> {
+    const req = ++this.importReq;
+    const picked = this.classReq;
     await this.cd.loadIndex();
     const classes = this.cd.index()?.classes ?? [];
     const best = isPobItem(raw) ? await this.fromPob(raw, classes) : await this.fromGame(raw, classes);
+    // Another item was pasted, or a class was picked, meanwhile.
+    if (req !== this.importReq || picked !== this.classReq) return true;
     if (!best) {
       this.say(this.i18n.t('craft.import.fail'), 'err');
       return false;
     }
     const { d, r } = best;
     this.classReq++;
+    this.loading.set(false);
+    this.failed.set(false);
     this.slug.set(d.slug);
     this.classData.set(d);
     this.ilvl.set(r.item.ilvl);

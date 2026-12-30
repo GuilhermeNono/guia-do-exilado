@@ -55,8 +55,13 @@ header {
   font-size: var(--fs-sm);
 }
 
-.toast .link-btn {
-  margin-left: 12px;
+// It lands over the medals of the trees: only its button takes the mouse.
+.toast {
+  pointer-events: none;
+  .link-btn {
+    margin-left: 12px;
+    pointer-events: auto;
+  }
 }
 
 form {

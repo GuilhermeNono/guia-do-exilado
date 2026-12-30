@@ -3,13 +3,35 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, installTsHarness } from './fixtures/test-harness.mjs';
+import { useAngularSignals } from './fixtures/angular-signals.mjs';
+import { ROOT, installTsHarness, provide } from './fixtures/test-harness.mjs';
 
-installTsHarness();
+class DataService {}
+class BuildsService {}
+class I18n {}
+class ContentFeedService {}
+class IconsService {}
+const bridge = { content: {}, files: {}, price: { leagues: async () => ({ ok: false }) } };
+installTsHarness({
+  virtual: {
+    '../background/bridge': { bridge },
+    '../background/data.service': { DataService },
+    '../background/icons.service': { IconsService },
+    '../builds/builds.service': { BuildsService },
+    '../i18n/i18n': { I18n },
+    '../submissions/content-feed.service': { ContentFeedService },
+    './content-feed.service': { ContentFeedService },
+    './guides-index': { guidesFor: () => [GUIDE_INSIDE] },
+  },
+});
+const GUIDE_INSIDE = { id: 'g', title: 'De dentro', category: 'farm', level: 'iniciante', desc: '', creator: 'z', readMin: 1, about: [], chapters: [1, 2, 3].map((n) => ({ id: 'c' + n, title: 'C' + n, blocks: [{ t: 'p', text: 'de dentro' }] })) };
+const { signal, flush } = useAngularSignals();
+globalThis.localStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 const { isEmptyStep, nextStep, pagesOf, partsOf, raisedBlock, searchesOf, sectionsOf, stepNumber, withStep, withoutBlock } = await import('../renderer/src/web/guides/guide-layout.ts');
 const { blankPart, followed, movedBlock, unevenChapter, untranslated } = await import('../renderer/src/web/submissions/content-blocks.ts');
 const { chaptersOf } = await import('../renderer/src/web/submissions/paste-text.ts');
 const p = (text) => ({ t: 'p', text });
+const pic = () => ({ t: 'image', src: 'a' });
 const code = (pattern) => ({ t: 'code', label: 'x', pattern });
 const kinds = (blocks) => partsOf(blocks).map((x) => x.t);
 
@@ -56,9 +78,28 @@ assert.deepEqual(texts(withoutBlock(four, 2)), ['1. a', '2. b', '**3.** c', '4. 
 assert.deepEqual(texts(withoutBlock(four, 3)), ['1. a', '2. b', 'meio', '3. d']);
 assert.deepEqual(texts(raisedBlock(four, 1)), ['1. b', '2. a', 'meio', '**3.** c', '4. d']);
 assert.deepEqual(texts(raisedBlock(four, 2)), ['1. a', 'meio', '2. b', '**3.** c', '4. d']);
+assert.deepEqual(
+  raisedBlock([p('1. a'), p('2. b'), p('meio'), { t: 'img' }, p('1. c')], 2).map((b) => b.text ?? b.t),
+  ['1. a', 'meio', '1. b', 'img', '2. c'],
+  'uma imagem no meio não separa a lista de baixo',
+);
 assert.deepEqual([p('3. '), p('**2.**'), p('1.500 de x'), undefined].map(stepNumber), [3, 2, 0, 0], 'passo ainda vazio');
 
 assert.deepEqual(texts(raisedBlock([p('1. a'), p('2. b'), p('meio'), p('1. c'), p('2. d')], 3)), ['1. a', '2. b', '3. c', 'meio', '1. d'], 'o começo de uma lista entra na de cima');
+
+// A subtitle in the middle of a list, or a text over the list that already started again, opens a new list.
+const h = { t: 'h', text: 'H' };
+for (const [blocks, at, want] of [
+  [[p('1. a'), p('2. b'), h, p('1. c'), p('2. d')], 2, ['1. a', 'H', '1. b', '2. c', '3. d']],
+  [[p('1. a'), p('**2.** b'), p('meio'), p('**1.** c'), pic(), p('**2.** d'), p('fim'), p('1. e')], 2, ['1. a', 'meio', '**1.** b', '**2.** c', undefined, '**3.** d', 'fim', '1. e']],
+  [[p('1. a'), p('2. b'), p('3. c'), h], 3, ['1. a', '2. b', 'H', '1. c']],
+  [[p('1. a'), p('2. b'), h, p('3. c'), p('4. d')], 2, ['1. a', 'H', '1. b', '2. c', '3. d']],
+  [[p('1. a'), h, p('1. b'), p('2. c')], 1, ['H', '1. a', '2. b', '3. c']],
+  [[p('1. a'), h, p('2. b'), { ...h, text: 'I' }, p('3. c')], 3, ['1. a', 'H', 'I', '2. b', '3. c']],
+  [[p('1. a'), p('2. b'), h, p('x'), p('1. c')], 2, ['1. a', 'H', '1. b', 'x', '1. c']],
+  [[p('1. a'), p('2. b'), pic(), h, p('1. c'), p('2. d')], 4, ['1. a', '2. b', undefined, '3. c', 'H', '1. d']],
+  [[p('1. a'), p('2. b'), pic(), p('3. c')], 2, ['1. a', undefined, '2. b', '3. c']],
+]) assert.deepEqual(texts(raisedBlock(blocks, at)), want);
 
 assert.deepEqual(texts(withStep([p('1. a'), p('2. b'), p('')])), ['1. a', '2. b', '3. '], 'o texto vazio dá lugar ao passo sem recomeçar a conta');
 assert.deepEqual(texts(withStep([p('')])), ['1. ']);
@@ -70,10 +111,9 @@ const other = followed(chap([p('1. um'), p('2. two'), p('3. three')]), chap([um,
 assert.deepEqual(texts(other.chapters[0].blocks), ['1. two', '2. three']);
 
 // An image or a notice in the middle does not end a list; a text or a subtitle does.
-const pic = { t: 'image', src: 'a' };
-assert.deepEqual([[p('1. a'), p('2. b'), pic], [p('1. a'), p('x')], [p('1. a'), { t: 'h', text: 'T' }], [pic], []].map(nextStep), [3, 1, 1, 1, 1]);
-assert.deepEqual(partsOf([p('1. a'), pic, p('2. b')]).map((x) => [x.t, x.from]), [['steps', 1], ['image', undefined], ['steps', 2]]);
-assert.deepEqual(withoutBlock([p('1. a'), p('2. b'), pic, p('3. c')], 0).map((b) => b.text ?? b.t), ['1. b', 'image', '2. c']);
+assert.deepEqual([[p('1. a'), p('2. b'), pic()], [p('1. a'), p('x')], [p('1. a'), { t: 'h', text: 'T' }], [pic()], []].map(nextStep), [3, 1, 1, 1, 1]);
+assert.deepEqual(partsOf([p('1. a'), pic(), p('2. b')]).map((x) => [x.t, x.from]), [['steps', 1], ['image', undefined], ['steps', 2]]);
+assert.deepEqual(withoutBlock([p('1. a'), p('2. b'), pic(), p('3. c')], 0).map((b) => b.text ?? b.t), ['1. b', 'image', '2. c']);
 
 // Moved in both languages, translated or not.
 const both = { kind: 'guide', lang: 'pt-BR', ...chap([um, dois, tres]), other: chap([p('1. one'), p('2. dois'), p('3. three')]) };
@@ -141,4 +181,75 @@ const pasted = chaptersOf(`# Farm de Teste
 assert.deepEqual(pagesOf(pasted.chapters).map((x) => [x.title, x.items.map((i) => i.title)]), [['Barato', ['Tablets', 'Como fazer']], ['Caro', ['Tablets', 'Como fazer']]]);
 assert.deepEqual(pasted.chapters.map((c) => sectionsOf(c.blocks).flatMap((s) => s.parts.map((x) => x.t))), [['table'], ['steps', 'tips'], ['list'], ['steps']]);
 assert.deepEqual(chaptersOf('# A\n\n**Mais barato:** duas\nquaisquer.\n**Mais rápido:** três.').chapters[0].blocks.map((b) => b.text), ['**Mais barato:** duas quaisquer.', '**Mais rápido:** três.']);
+// The published list arrives with the guide open: the text on the screen stays until the new one is here, and the page does not move.
+const feed = { guides: signal([]), bodies: signal({}), images: signal({}), bodyErrors: signal({}), gone: signal([]), asked: [], loadBody: async (hash) => void feed.asked.push(hash) };
+provide(DataService, {});
+provide(BuildsService, { creator: () => undefined });
+provide(I18n, { lang: () => 'pt-BR', t: (k) => k });
+provide(ContentFeedService, feed);
+const { GuidesState } = await import('../renderer/src/web/guides/guides.state.ts');
+const state = new GuidesState();
+const sent = (hash) => ({ id: 'g', title: 'Publicado ' + hash, category: 'farm', level: 'iniciante', desc: '', creator: 'z', readMin: 1, cover: '', lang: 'pt-BR', order: 1, chapters: ['C1', 'C2', 'C3'], hash });
+const body = (text) => ({ kind: 'guide', lang: 'pt-BR', title: '', desc: '', about: [], chapters: [1, 2, 3].map(() => ({ title: '', intro: '', blocks: [p(text)] })) });
+const seen = () => (flush(), [state.bodyState(), state.guide()?.chapters[state.chapter()]?.blocks[0]?.text]);
+state.open(state.all()[0]);
+state.go(2);
+assert.deepEqual(seen(), ['', 'de dentro']);
+feed.guides.set([sent('h1')]);
+assert.deepEqual(seen(), ['', 'de dentro'], 'o guia aberto voltou para "Carregando…"');
+assert.deepEqual(feed.asked, ['h1'], 'o texto novo é pedido');
+feed.bodies.set({ h1: body('novo') });
+assert.deepEqual([...seen(), state.chapter()], ['', 'novo', 2]);
+feed.guides.set([sent('h2')]);
+assert.deepEqual(seen(), ['', 'novo'], 'versão mais nova de um guia já publicado');
+feed.bodies.update((b) => ({ ...b, h2: body('mais novo') }));
+assert.deepEqual(seen(), ['', 'mais novo']);
+// Opened before its text is here: nothing to keep.
+feed.guides.set([sent('h3')]);
+state.openId.set(null);
+flush();
+state.open(state.all()[0]);
+assert.equal(seen()[0], 'loading');
+feed.bodyErrors.set({ h3: 'sem internet' });
+seen();
+assert.equal(state.guide().chapters[0].blocks[0].text, 'de dentro', 'sem internet vale o guia de dentro do app');
+
+// A word in bold that is also the name of something every object has.
+globalThis.fetch = async () => ({ ok: true, json: async () => ({ names: { headhunter: 'hh.png' } }) });
+const ICONS = { 'orb of chance': 'chance.png', 'omen of light': 'light.png' };
+provide(IconsService, { get: (n) => ICONS[n.toLowerCase()] ?? '', load: async () => undefined });
+const { GuideIconsService } = await import('../renderer/src/web/guides/guide-icons.service.ts');
+const icons = new GuideIconsService();
+icons.load();
+await new Promise((r) => setTimeout(r, 20));
+assert.deepEqual(['Orb of Chance', 'Light', 'Headhunter', 'nada', 'constructor', '__proto__', 'toString', 'valueOf'].map((n) => icons.item(n)), ['chance.png', 'light.png', 'hh.png', '', '', '', '', '']);
+assert.equal(icons.icon('constructor'), '');
+
+// Two clicks on "Send": one send.
+provide(ContentFeedService, { ...feed, newest: () => 0, load: async () => true });
+const answers = [];
+bridge.content = { home: async () => ({ ok: true, data: { role: 'partner', items: [] } }), send: () => new Promise((r) => answers.push(r)) };
+const { SubmissionsStore } = await import('../renderer/src/web/submissions/submissions.store.ts');
+const store = new SubmissionsStore();
+const draft = { key: 'guide', id: null, body: { kind: 'guide', lang: 'pt-BR', ...body('x'), cover: '' }, images: {}, message: '', savedAt: 1 };
+store.draft.set(draft);
+const first = store.send();
+// Another action in the middle takes the place of the one running.
+void store.act('open:1', Promise.resolve({ ok: true, data: 1 }));
+await new Promise((r) => setTimeout(r, 5));
+const second = store.send();
+assert.equal(answers.length, 1, 'enviou duas vezes');
+answers[0]({ ok: true, data: { id: 7 } });
+await Promise.all([first, second]);
+store.draft.set({ ...draft, key: 'guide:7', id: 7 });
+const third = store.send();
+assert.equal(answers.length, 2, 'depois de terminar dá para enviar de novo');
+answers[1]({ ok: false, code: 'offline', error: 'x' });
+await third;
+void store.send();
+assert.equal(answers.length, 3, 'depois de uma falha também');
+
+// A word longer than the preview goes to the next line, as in the guide itself.
+for (const f of ['guides/guide-chapter.component.scss', 'submissions/guide-view.component.ts']) assert.match(fs.readFileSync(path.join(ROOT, 'renderer/src/web', f), 'utf8'), /:host \{[^}]*overflow-wrap: anywhere;/, f);
 console.log('guide-layout: OK');
+process.exit(0);

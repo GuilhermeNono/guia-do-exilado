@@ -45,8 +45,8 @@ function checkRanges(label, plan, range) {
     }
     assert.ok(s.min <= s.value + 1e-9, `${label}: ${s.text} min ${s.min} > valor ${s.value}`);
     const fixed = plan.fixedRange || range === EXACT;
-    // Defences and DPS of a unique are searched in whole numbers.
-    const step = s.kind === 'prop' && s.lo !== undefined ? 1 : 0.011;
+    // Defences, and the DPS of a unique, are searched in whole numbers.
+    const step = s.kind === 'prop' && (s.lo !== undefined || ['ar', 'ev', 'es'].includes(s.propKey)) ? 1 : 0.011;
     if (fixed) assert.ok(s.value - s.min < step, `${label}: exato mas ${s.text} min ${s.min} != ${s.value}`);
     // Uniques widen by a share of the roll range (EE2), not of the value.
     const spread = plan.rarity === 'Unique' && s.hi > s.lo ? Math.max(s.lo, s.value - (s.hi - s.lo) * 0.1) : s.value >= 0 ? s.value * 0.9 : s.value * 1.1;
@@ -990,6 +990,18 @@ if (!trade) {
     assert.equal(min(coat('Rare', '{ Prefix Modifier "x" (Tier: 1) — Armour }\n100(20-110)% increased Armour'), BROAD), 900);
     assert.equal(min(coat('Rare', '100% increased Armour'), BROAD), 900);
     assert.equal(min(coat('Normal', ''), 100), 0);
+  });
+
+  test('armadura, evasão e escudo: o mínimo é inteiro, arredondado para baixo', () => {
+    const piece = (mods) => parseItem(['Item Class: Body Armours', 'Rarity: Rare', 'Test Coat', 'Grand Regalia', '--------', 'Armour: 837 (augmented)', 'Evasion Rating: 419 (augmented)', 'Energy Shield: 211 (augmented)', '--------', 'Item Level: 80', '--------', ...mods].join('\n'));
+    for (const mods of [['100% increased Armour'], ['{ Prefix Modifier "x" (Tier: 1) — Armour }', '100(20-110)% increased Armour']])
+      for (const [range, factor] of [[EXACT, 1], [BROAD, 0.9]]) {
+        const plan = applyQuality(buildPlan(piece(mods), data, range), piece(mods), 20, range);
+        const mins = (p) => ['ar', 'ev', 'es'].map((k) => p.stats.find((s) => s.propKey === k).min);
+        // With the ranges known, what cannot roll lower keeps its value.
+        const want = [837, 419, 211].map((v, i) => Math.floor(v * 1.2 * (i && mods.length > 1 ? 1 : factor)));
+        assert.deepEqual([mins(plan), mins(applyRange(plan, range))], [want, want], `${mods[0]} ${range}%`);
+      }
   });
 
   test('armadura com "Armour, Evasion and Energy Shield": a qualidade simulada multiplica o total, e o aumento dá a faixa do único', () => {

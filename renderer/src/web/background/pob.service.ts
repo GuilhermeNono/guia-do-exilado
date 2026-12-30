@@ -393,9 +393,14 @@ export class PobService implements OnDestroy {
       return;
     }
     if (set === this.weaponSetInUse()) return;
-    this.weaponSet.set(set === this.ownWeaponSet ? 0 : set);
+    const before = { set: this.weaponSet(), skill: this.weaponSkill() };
+    const asked = set === this.ownWeaponSet ? 0 : set;
+    this.weaponSet.set(asked);
     this.weaponSkill.set('');
-    await this.applyPreset();
+    if ((await this.applyPreset()) || this.weaponSet() !== asked) return;
+    // The numbers on screen are still of the weapons before.
+    this.weaponSet.set(before.set);
+    this.weaponSkill.set(before.skill);
   }
 
   async chooseSkill(id: string): Promise<void> {

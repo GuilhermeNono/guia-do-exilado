@@ -144,7 +144,7 @@ function decodeLeague(raw) {
 
 function traderFailure(err, what) {
   dlog(`upgrade: ${what} falhou`, { msg: err?.message, status: err?.status, retry: err?.retry });
-  return { ok: false, error: String(err?.message || err), code: 'TRADER_ERROR', retry: err?.retry || 0 };
+  return { ok: false, error: String(err?.message || err), code: 'TRADER_ERROR', status: err?.status || 0, retry: err?.retry || 0 };
 }
 
 function openFromItem(text) {

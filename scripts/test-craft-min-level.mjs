@@ -58,6 +58,9 @@ const lands = (it, id) => () => {
 same(seen(lands(item(), 'exalt:perfect')), ['forca-66', 'luz-30'], 'Perfect Exalted: só os tiers altos, e o melhor dos tipos baixos');
 same(seen(lands(item([withMod('forca-1')]), 'exalt:perfect')), ['luz-30'], 'Perfect Exalted: funciona quando só sobram tipos de tier baixo');
 same(seen(lands(item([withMod('forca-1')]), 'exalt')), ['luz-30', 'luz-8'], 'Exalted comum: qualquer tier');
-same(seen(lands({ ...item(), ilvl: 45 }, 'exalt:perfect')), ['craft.err.noPool'], 'Perfect Exalted: não funciona em item abaixo do nível 50');
+same(seen(lands({ ...item(), ilvl: 45 }, 'exalt:perfect')), ['craft.err.ilvlLow'], 'Perfect Exalted: abaixo do nível 50 o aviso é o nível do item');
+const low = (id, it) => E.apply({ ...item(), ilvl: 34, ...it }, ring, orb(id), [], rnd);
+same(['transmute:greater', 'augment:greater', 'regal:greater', 'chaos:greater'].map((id, i) => low(id, [{ rarity: 'normal' }, { rarity: 'magic' }, { rarity: 'magic' }, { mods: [withMod('forca-1')] }][i]).params?.n), [44, 44, 35, 35], 'Greater: cada moeda diz o nível que pede');
+same(low('exalt:perfect', { mods: [withMod('forca-1'), { ...withMod('luz-8'), uid: 2 }] }).key, 'craft.err.noPool', 'sem nenhum tipo sobrando, o motivo não é o nível do item');
 
 done();

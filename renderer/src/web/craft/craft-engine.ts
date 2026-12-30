@@ -260,6 +260,12 @@ export function apply(src: CraftItem, data: CraftClassData, mat: Material, omens
   return r.ok && waiting.length ? { ...r, unspent: [...(r.unspent ?? []), ...waiting] } : r;
 }
 
+// Without the minimum modifier level something would fit: what is missing is the item level.
+function nothingFits(item: CraftItem, data: CraftClassData, min: number, side?: 1 | 2, sameTag = false): ApplyResult {
+  const any = min > item.ilvl && addRandom(clone(item), data, () => 0, 0, side, sameTag);
+  return any ? fail('craft.err.ilvlLow', { n: min }) : fail('craft.err.noPool');
+}
+
 // Why a lord omen cannot work on these sides.
 function noLord(item: CraftItem, data: CraftClassData, lord: Omen, sides: (1 | 2)[]): ApplyResult | null {
   const lvls = data.desecrated.filter((r) => r.lord === lord.effect && sides.includes(r.gen)).map((r) => r.lvl);
@@ -308,7 +314,7 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (src.rarity !== 'normal') return fail('craft.err.needNormal');
       item.rarity = 'magic';
       const m = addRandom(item, data, rnd, min);
-      if (!m) return fail('craft.err.noPool');
+      if (!m) return nothingFits(item, data, min);
       added.push(m);
       break;
     }
@@ -316,7 +322,7 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (src.rarity !== 'magic') return fail('craft.err.needMagic');
       if (item.mods.length >= 2) return fail('craft.err.full');
       const m = addRandom(item, data, rnd, min);
-      if (!m) return fail('craft.err.noPool');
+      if (!m) return nothingFits(item, data, min);
       added.push(m);
       break;
     }
@@ -325,7 +331,7 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       item.rarity = 'rare';
       if (side && !slotOpen(item, side)) return sideFull(item, side);
       const m = addRandom(item, data, rnd, min, side, has('homogenising'));
-      if (!m) return fail('craft.err.noPool');
+      if (!m) return nothingFits(item, data, min, side, has('homogenising'));
       added.push(m);
       break;
     }
@@ -354,7 +360,7 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       for (let i = 0; i < n; i++) {
         if (side && !slotOpen(item, side)) return sideFull(item, side);
         const m = addRandom(item, data, rnd, min, side, has('homogenising'), weight);
-        if (!m) return fail('craft.err.noPool');
+        if (!m) return nothingFits(item, data, min, side, has('homogenising'));
         added.push(m);
       }
       break;
@@ -365,7 +371,7 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       if (!out) return fail(side ? 'craft.err.noSideMods' : 'craft.err.noRemovable');
       removed.push(out);
       const m = addRandom(item, data, rnd, min);
-      if (!m) return fail('craft.err.noPool');
+      if (!m) return nothingFits(item, data, min);
       added.push(m);
       break;
     }
@@ -482,7 +488,8 @@ function use(src: CraftItem, data: CraftClassData, mat: Material, omens: Omen[],
       const idx = from.findIndex((r) => r.lvl <= m.row.lvl);
       const to = targets.at(Math.min(idx, targets.length - 1))!;
       const old = rangesOf(m.row.en)[0];
-      const frac = old && old[1] > old[0] ? ((m.vals[0] ?? old[0]) - old[0]) / (old[1] - old[0]) : 0.5;
+      // An imported value can be outside its range.
+      const frac = old && old[1] > old[0] ? Math.min(1, Math.max(0, ((m.vals[0] ?? old[0]) - old[0]) / (old[1] - old[0]))) : 0.5;
       const nr = rangesOf(to.en)[0];
       const nm: CraftMod = { uid: newUid(), row: to, vals: nr ? [Math.round(nr[0] + frac * (nr[1] - nr[0]))] : [], src: m.src, fractured: false };
       item.mods.splice(item.mods.indexOf(m), 1, nm);

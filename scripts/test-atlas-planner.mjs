@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, collector, installTsHarness, provide } from './fixtures/test-harness.mjs';
 import { useAngularSignals } from './fixtures/angular-signals.mjs';
+import { transpileTs } from './fixtures/transpile-hook.mjs';
 
 const bridge = { clipboard: { write: async () => true } };
+const copied = [];
 class ConfigService {}
 class I18n {}
 class DataService {}
@@ -146,6 +148,32 @@ ok(!EVERY_PRESET.some(({ plan }) => plan.stages[0].trees.delirium?.nodes.include
   same(new Set(fixed.stages.map((s) => s.id)).size, 2, 'codec: etapas com o mesmo id são separadas');
   ok(Object.keys(fixed.stages[0].trees.breach.choices).every((k) => /^\d+$/.test(k)), 'codec: chave de escolha estranha é ignorada');
 
+  for (const wall of ['a'.repeat(59_000), 'node-'.repeat(11_000), 'ab '.repeat(19_000)]) {
+    const from = Date.now();
+    codec.fromCode(wall, dataset);
+    ok(Date.now() - from < 500, `codec: texto comprido não trava (${wall.slice(0, 6)})`);
+  }
+
+  // Pieces of our own code, other links and numbers in the middle of a text are not a plan.
+  const refused = [
+    code.slice(code.indexOf('"stages"')),
+    code.slice(code.indexOf('"trees"')),
+    code.slice(code.indexOf('"nodes"')),
+    code.slice(code.indexOf('[', code.indexOf('"nodes"')) + 1),
+    '{"trees":{"breach":{"nodes":[4871,57514]}}}',
+    'https://maxroll.gg/poe2/atlas/4871-57514',
+    'https://example.com/?ids=4871,57514',
+    'https://poe2db.tw/us/Atlas_Skill_Tree#4871,57514',
+    'http://x.com/Breeding-Program-4871',
+    'v4871',
+    '4871 divines',
+    '{"price":4871,',
+  ];
+  for (const text of refused) same(codec.fromCode(text, dataset), null, `codec: recusa (${text.slice(0, 40)})`);
+  for (const text of ['[4871, 57514]', '4871 57514', '4871;57514', '- 4871\n- 57514', '"4871","57514"', '{"a":{"nodes":["4871",57514]}}', 'NODE-4871 e node-57514', 'IDs: 4871, 57514.', '1. 4871\n2. 57514', '#4871 #57514', '{"url":"https://example.com/a?b=1","nodes":[4871,57514]}']) ok([4871, 57514].every((n) => nodesOf(text).includes(n)), `codec: aceita (${text.slice(0, 40)})`);
+  ok(nodesOf('Breeding Program\nfonte: https://example.com/abc').length, 'codec: lista de nomes com um link junto');
+  ok(nodesOf(`veja ${poe2dbUrl}`).includes(55251), 'codec: link do PoE2DB no meio de um texto');
+
   for (const bad of ['', '   ', '{}', '{"app":"outro"}', 'x'.repeat(70000), 'texto sem nenhum nó']) {
     same(codec.fromCode(bad, dataset), null, `codec: recusa entrada inválida (${bad.slice(0, 16)})`);
   }
@@ -215,6 +243,12 @@ ok(!EVERY_PRESET.some(({ plan }) => plan.stages[0].trees.delirium?.nodes.include
     const node = store.inspectedNode();
     if (node?.choices?.length && !store.activeAlloc().nodes.includes(id)) store.pickChoice(id, node.choices[0].id);
   };
+  // Before the trees load the plan on screen is an empty one: saving it would erase the player's.
+  store.dataset.set(null);
+  same([store.save('Vazio', false), store.saved().length, config().atlas.current], [false, 0, null], 'store: sem as árvores não salva');
+  bridge.clipboard.write = async (text) => (copied.push(text), true);
+  await store.copyCode();
+  same([copied, store.toast()], [[], ''], 'store: sem as árvores não copia');
   store.dataset.set(dataset);
   store.selectTree('delirium');
   take(55251);
@@ -485,11 +519,36 @@ ok(!EVERY_PRESET.some(({ plan }) => plan.stages[0].trees.delirium?.nodes.include
   ok(rows.some((r) => r.label === 'Pick' && r.text === 'Strength'), 'soma: a escolha diz de qual ponto é');
 }
 
+// A line that opens a list keeps its items.
+{
+  const LISTS = { 58867: 'ritual', 55251: 'delirium', 25571: 'delirium', 25005: 'abyss' };
+  for (const [id, treeId] of Object.entries(LISTS)) {
+    const node = treesById.get(treeId).nodes.find((n) => n.id === Number(id));
+    for (const pt of [false, true]) {
+      const lines = pt ? node.statsPt : node.stats;
+      const at = lines.findIndex((l) => l.endsWith(':'));
+      const texts = E.summarizeBonuses(treesById, { [treeId]: { nodes: [node.id], choices: {} } }, pt).map((r) => r.text);
+      same([...texts].sort(), [...lines.slice(0, at), lines.slice(at).join('\n')].sort(), `bônus: a lista de ${node.name} fica junta (${pt ? 'pt' : 'en'})`);
+    }
+  }
+}
+
+// "an additional" is written "1 adicional" in Portuguese, so a lone 1 says nothing.
+function sameNumbers(en, pt) {
+  const nums = (l) => (l.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.')).filter((n) => n !== '1').sort().join();
+  return nums(en) === nums(pt);
+}
+// The game's own translation leaves out ", up to 100%".
+const SHORTER_IN_PT = new Set(['Lord of the Pit']);
+
 // --- 10. Data: no internal text, no half sentence, an icon for every Atlas node.
 {
-  const { tidyStats } = await import('../dataParser/import-atlas-trees.mjs');
+  const { cleanText, matchLines, tidyStats } = await import('../dataParser/import-atlas-trees.mjs');
   same(tidyStats(['Tábuas aumentada em 20% para os chefes de invocação', 'Círculos de invocação'], 'pt').length, 2, 'dados: linha inteira não é emendada');
   same(tidyStats(['Fog on a nearby', 'Map when slain'], 'en'), ['Fog on a nearby Map when slain'], 'dados: frase quebrada é emendada');
+  same(cleanText('dentro da [Citadel|cidadela]<br/>e [x|largar] Ferocidade]'), 'dentro da cidadela e largar Ferocidade', 'dados: quebra de linha vira espaço e colchete solto sai');
+  same(matchLines(['5% more', 'Cannot x', '10% less'], ['Não x', '10% menos', '5% mais']), ['5% mais', 'Não x', '10% menos'], 'dados: linhas trocadas voltam para a ordem do inglês');
+  same(matchLines(['Drops an additional item', '20% more'], ['Larga 1 item adicional', '20% mais']), ['Larga 1 item adicional', '20% mais'], 'dados: "1 adicional" não troca a linha de lugar');
   ok(fs.existsSync('renderer/public/art/atlas/back-stone.webp'), 'a pedra atrás das árvores existe');
   for (const tree of dataset.trees) {
     ok(fs.existsSync(`renderer/public/art/atlas/back-${tree.id}.webp`), `${tree.id}: tem o fundo do jogo`);
@@ -504,10 +563,55 @@ ok(!EVERY_PRESET.some(({ plan }) => plan.stages[0].trees.delirium?.nodes.include
       if (n.statsPt) same(n.statsPt.length, n.stats.length, `${tree.id}: ${n.name} tem todas as linhas em português`);
       ok(lines.every((l) => !/^(map|brequel) [a-z]/.test(l) && !/^\p{Ll}/u.test(l)), `${tree.id}: textos de ${n.name}`);
       ok((n.choices ?? []).every((c) => c.stats.length), `${tree.id}: escolhas de ${n.name} têm texto`);
+      const every = [n.name, n.namePt ?? '', ...lines].join('\n');
+      ok(n.kind === 'start' || !/DNT|[[\]<>]|\p{Ll}\p{Lu}/u.test(every), `${tree.id}: ${n.name} sem sobra da fonte nem palavras coladas`);
+      for (const o of [n, ...(n.choices ?? [])]) {
+        (o.statsPt ?? []).forEach((pt, i) => ok(SHORTER_IN_PT.has(n.name) || sameNumbers(o.stats[i], pt), `${tree.id}: números de ${n.name} (${o.stats[i]} | ${pt})`));
+      }
       if (tree.group === 'atlas' && n.kind !== 'start') ok(n.icon?.length === 4, `${tree.id}: ícone de ${n.name}`);
       if (tree.group === 'genesis' && n.kind !== 'start' && !/Womb$/.test(n.name)) ok(fs.existsSync(`renderer/public/art/atlas/${n.pic}.webp`), `${tree.id}: imagem de ${n.name}`);
     }
   }
+}
+
+// The light over the tree rests when the window is left, even if the mouse was over it.
+{
+  const targets = () => {
+    const on = new Map();
+    return { on, addEventListener: (k, fn) => on.set(k, fn), removeEventListener: (k) => on.delete(k) };
+  };
+  const [win, root] = [targets(), targets()];
+  const saved = { window: globalThis.window, document: globalThis.document };
+  let focus = true;
+  let waiting = null;
+  const pen = new Proxy({}, { get: (o, k) => o[k] ?? (() => undefined), set: () => true });
+  const canvas = () => ({ width: 0, height: 0, getContext: () => pen });
+  globalThis.window = win;
+  globalThis.document = { documentElement: root, hasFocus: () => focus, createElement: canvas };
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.requestAnimationFrame = (fn) => ((waiting = fn), 1);
+  globalThis.cancelAnimationFrame = () => undefined;
+  const frame = () => {
+    const fn = waiting;
+    waiting = null;
+    fn?.(0);
+    return waiting !== null;
+  };
+  transpileTs();
+  const { AtlasShine } = await import('../renderer/src/web/atlas-planner/atlas-shine.ts');
+  const shine = new AtlasShine(canvas());
+  shine.update(null, { tree: treesById.get('breach'), alloc: E.EMPTY_ALLOC });
+  root.on.get('pointerenter')();
+  ok(frame(), 'luz: anda com a janela aberta');
+  focus = false;
+  ok(frame(), 'luz: com o mouse em cima anda mesmo sem o foco');
+  win.on.get('blur')?.();
+  ok(!frame(), 'luz: para quando a janela sai da frente');
+  root.on.get('pointermove')?.();
+  ok(frame(), 'luz: volta quando o mouse passa de novo');
+  shine.destroy();
+  same([win.on.size, root.on.size], [0, 0], 'luz: solta tudo ao sair');
+  Object.assign(globalThis, saved);
 }
 
 // The branches of the Expedition spiral out from the middle, all to the same side.

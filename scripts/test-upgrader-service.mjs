@@ -131,6 +131,14 @@ const update = async () => {
 };
 const onScreen = (s) => s.result()?.items[0].id ?? null;
 
+// ---------- Refused by the site ----------
+for (const [lang, where] of [['pt-BR', 'Configurações → Preço'], ['en', 'Settings → Price check']]) {
+  const s = await open({ lang, searchUpgrades: () => ({ ok: false, error: 'Unauthorized', code: 'TRADER_ERROR', status: 401, retry: 0 }) });
+  s.pickSlot('Helmet', null);
+  await s.runSearch();
+  same(s.error().includes(where) && !s.error().includes('Unauthorized'), true, `login pedido pelo site: a tela diz onde entrar (${lang})`);
+}
+
 // ---------- One search ----------
 {
   const s = await open();

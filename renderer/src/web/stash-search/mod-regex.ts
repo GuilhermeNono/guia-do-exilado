@@ -352,6 +352,18 @@ export function modTokens(data: RegexModData, lang: ModLang): ModTokens {
     return hash === token.to ? base + num : `${base}.*[^.\\d]${num}`;
   };
   const baseGuard = nameGuard(data, lang, false);
+  const affixes = (data.affixes?.[lang] ?? []).map(clean).flatMap((a) => (lang === 'pt' ? genders(a) : [a]));
+  // A magic item of another base: "d adorned g" would light "Anointed Adorned Gloves".
+  const besideAffix = (piece: string, rivals: string[]): boolean => {
+    for (let at = piece.indexOf(' '); at > 0; at = piece.indexOf(' ', at + 1)) {
+      if (at === piece.length - 1) continue;
+      const ends = new RegExp(escapeRx(piece.slice(0, at)) + '$');
+      const starts = new RegExp('^' + escapeRx(piece.slice(at + 1)));
+      const side = (left: string[], right: string[]) => left.some((x) => ends.test(x)) && right.some((x) => starts.test(x));
+      if (side(affixes, rivals) || side(rivals, affixes)) return true;
+    }
+    return false;
+  };
   return {
     term(key, min = 0) {
       const l = lines.find((x) => x.key === key);
@@ -378,7 +390,8 @@ export function modTokens(data: RegexModData, lang: ModLang): ModTokens {
       const holders = names.filter((o, j) => j !== i && o !== names[i] && o.includes(names[i]));
       if (holders.length) return guardedName(name, holders.map((h) => dotted(h, lang)), (data.affixes?.[lang] ?? []).map((a) => dotted(clean(a), lang)));
       const others = wrap([...names.filter((_, j) => j !== i), ...all, ...extra]);
-      const token = shortestToken(name, others, 4, false, { must: data.word?.[lang], hitsName: baseGuard });
+      const rivals = names.filter((o) => o !== names[i]);
+      const token = shortestToken(name, others, 4, false, { must: data.word?.[lang], hitsName: (piece) => baseGuard(piece) || besideAffix(piece, rivals) });
       return token ? render(name, token) : toRegex(name);
     },
   };

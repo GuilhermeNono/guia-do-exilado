@@ -90,6 +90,9 @@ export class AtlasPanelComponent {
   protected readonly labelMax = STAGE_LABEL_MAX;
 
   protected rename(ev: Event): void {
-    this.store.renameStage(this.store.plan().stageIndex, (ev.target as HTMLInputElement).value);
+    const field = ev.target as HTMLInputElement;
+    this.store.renameStage(this.store.plan().stageIndex, field.value);
+    // A label that did not change is not written back by the template.
+    field.value = this.store.currentStage().label;
   }
 }

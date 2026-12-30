@@ -54,10 +54,8 @@
           } @else {
             <app-economy-flip />
           }
-        } @else if (hist.busy()) {
-          <p class="empty-note">{{ 'eco2.loading' | t }}</p>
         } @else {
-          <p class="empty-note">{{ (hist.failed() ? 'eco2.failed' : 'eco2.noData') | t }}</p>
+          <p class="empty-note">{{ historyNote() | t }}</p>
         }
       }
       @if (state.mode() === 'league') {

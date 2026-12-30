@@ -46,9 +46,12 @@ const BREACHSTONE_WOMB = 51285;
 
 export function cleanText(raw) {
   return String(raw ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]+>/g, '')
     .replace(/\[([^\]|]+)\|([^\]]+)\]/g, '$2')
     .replace(/\[([^\]]+)\]/g, '$1')
+    // One link of the source lost its beginning.
+    .replace(/[[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -76,9 +79,29 @@ export function tidyStats(lines, lang) {
   return out;
 }
 
+// "an additional" is written "1 adicional" in Portuguese.
+const numbersOf = (line) => (line.match(/\d+(?:[.,]\d+)?/g) ?? []).filter((n) => n !== '1').sort().join('|');
+
+// The Portuguese list sometimes comes in another order: the numbers tell which line is which.
+export function matchLines(en, pt) {
+  if (en.length !== pt.length) return pt;
+  const left = pt.map((_, i) => i).filter((i) => numbersOf(pt[i]) !== numbersOf(en[i]));
+  const out = [...pt];
+  const free = [...left];
+  for (const i of left) {
+    const at = free.findIndex((k) => numbersOf(pt[k]) === numbersOf(en[i]));
+    if (at < 0) return pt;
+    out[i] = pt[free.splice(at, 1)[0]];
+  }
+  return out;
+}
+
+// A break glued to a capital letter starts another sentence; any other one only wraps the line.
+const SENTENCE_BREAK = /<br\s*\/?>(?=\p{Lu})/gu;
+
 function cleanStats(list, lang) {
   if (!Array.isArray(list)) return [];
-  return tidyStats(list.flatMap((line) => String(line).split(/\r?\n/)).map(cleanText).filter(Boolean), lang);
+  return tidyStats(list.flatMap((line) => String(line).replace(SENTENCE_BREAK, '\n').split(/\r?\n/)).map(cleanText).filter(Boolean), lang);
 }
 
 // Place of each icon in the sheet, by the name the node uses.
@@ -175,9 +198,11 @@ function extractSubtree(def, us, pt) {
 
     const kind = starts.includes(k) || Number(k) === BREACHSTONE_WOMB ? 'start' : nu.isKeystone ? 'keystone' : nu.isNotable ? 'notable' : 'small';
     const name = cleanText(nu.name);
-    const namePt = cleanText(np.name) || name;
+    const rawPt = cleanText(np.name);
+    // "DNT" (do not translate) is the source's mark for a name nobody wrote yet.
+    const namePt = rawPt && !rawPt.startsWith('DNT') ? rawPt : name;
     const stats = cleanStats(nu.stats, 'en');
-    const ptLines = cleanStats(np.stats, 'pt');
+    const ptLines = matchLines(stats, cleanStats(np.stats, 'pt'));
     // What the source did not translate stays in English.
     const statsPt = [...ptLines, ...stats.slice(ptLines.length)];
     const icon = kind === 'start' ? null : iconRect(us, nu.icon);
@@ -186,11 +211,8 @@ function extractSubtree(def, us, pt) {
     const choices = Array.isArray(nu.variantEffects) && nu.variantEffects.length
       ? nu.variantEffects.map((ve, idx) => {
           const vp = np.variantEffects?.[idx] ?? ve;
-          return {
-            id: Number(ve.effect),
-            stats: cleanStats(ve.stats, 'en'),
-            statsPt: cleanStats(vp.stats, 'pt'),
-          };
+          const effect = cleanStats(ve.stats, 'en');
+          return { id: Number(ve.effect), stats: effect, statsPt: matchLines(effect, cleanStats(vp.stats, 'pt')) };
         })
       : undefined;
 

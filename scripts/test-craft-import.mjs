@@ -174,6 +174,27 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   console.log('ok (item do Path of Building no simulador)');
 }
 
+// What the menu of My character and the picker of the Craft tab let through, and a jewel of the tree.
+{
+  const { craftBlock } = await import('../renderer/src/web/my-character/craft-block.ts');
+  const { openPobItem } = await import('../renderer/src/web/craft/pob-item.ts');
+  const { activeStageFromPobXml } = createRequire(import.meta.url)('../main/src/follow/pob-follow.cjs');
+  const why = (slot, rarity, raw = 'x') => craftBlock({ slot, rarity, raw });
+  assert.deepEqual([why('weapon', 'rare'), why('body', 'normal'), why('jewel', 'magic')], ['', '', '']);
+  assert.deepEqual([why('ring1', 'UNIQUE'), why('jewel', 'unique')], ['character.item.unique', 'character.item.unique']);
+  assert.deepEqual([why('flask1', 'magic'), why('charm2', 'unique')], ['character.item.flask', 'character.item.flask']);
+  assert.equal(why('helmet', 'rare', ''), 'character.item.jewel', 'no text, nothing to open');
+
+  const all = index.classes.map((c) => JSON.parse(fs.readFileSync(path.join(dataDir, c.slug + '.json'), 'utf8')));
+  const stage = activeStageFromPobXml(fs.readFileSync(path.join(root, 'scripts/fixtures/follow/pob-zahduk.xml'), 'utf8'));
+  for (const item of [...stage.items, ...stage.jewels.map((j) => j.item)]) assert.equal(!!openPobItem(item.raw, all), !craftBlock(item), item.name);
+
+  const jewel = openPobItem('Rarity: RARE\nTest Eye\nSapphire\nItem Level: 82\nImplicits: 0\n12% increased Spell Damage\n10% increased Mana Regeneration Rate', all);
+  assert.deepEqual([jewel?.d.slug, jewel?.r.item.base.name, jewel?.r.item.rarity], ['Sapphire', 'Sapphire', 'rare']);
+  assert.deepEqual([jewel.r.item.mods.length, jewel.r.missed], [2, 0], 'the jewel keeps its modifiers');
+  console.log('ok (itens do personagem que entram no Craft)');
+}
+
 // Values above the range, corruption enchantments and modifiers from alloys, runes and Liquid Emotions.
 {
   const { openPobItem } = await import('../renderer/src/web/craft/pob-item.ts');

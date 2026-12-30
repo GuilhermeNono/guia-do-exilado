@@ -143,7 +143,7 @@ const web = '../renderer/src/web/';
 
 // ---------- My character: what is missing in the tree ----------
 {
-  provide(CharacterService, { active: () => true, info: () => ({ pastedAt: 1, className: 'Witch', ascendancy: 'Lich' }), pastedDate: () => '' });
+  provide(CharacterService, { shown: () => true, info: () => ({ pastedAt: 1, className: 'Witch', ascendancy: 'Lich' }), pastedDate: () => '' });
   provide(FollowService, { current: () => 0, build: () => ({ source: { kind: 'pob' }, stages: [{ groups: [], tree: { nodes: [10, 11, 12] } }] }) });
   provide(FollowGemData, { load: () => undefined, icon: () => '' });
   for (const service of [Router, CraftDataService, UpgraderGearService]) provide(service, {});

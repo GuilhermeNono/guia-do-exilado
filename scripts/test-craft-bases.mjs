@@ -12,6 +12,7 @@ class DataService {}
 class I18n {}
 class ConfigService {}
 class IconsService {}
+class CharacterService {}
 installTsHarness({
   virtual: {
     '../background/bridge': { bridge: () => ({}) },
@@ -19,6 +20,8 @@ installTsHarness({
     '../background/data.service': { DataService },
     '../background/icons.service': { IconsService },
     '../i18n/i18n': { I18n, TPipe: class {} },
+    '../my-character/character.service': { CharacterService },
+    '../ui/icon.component': { IconComponent: class {} },
     '../ui/select.component': { SelectComponent: class {} },
   },
 });
@@ -29,6 +32,7 @@ let lang = 'en';
 provide(I18n, { t: (k) => k });
 provide(DataService, { gameName: (n) => n, namesMode: () => lang });
 provide(ConfigService, { config: () => ({}) });
+provide(CharacterService, { shown: () => false });
 provide(IconsService, { load: async () => undefined });
 const web = '../renderer/src/web/craft/';
 const { CraftDataService } = await import(web + 'craft-data.service.ts');
@@ -181,5 +185,21 @@ back.showReveal(hidden, () => ['c']);
 same([back.openReveal().opts, back.openReveal().rerolled], [['b'], true], 'trocar de aba não sorteia outras opções');
 await back.pickClass('Rings');
 same(cd.reveals.size, 0, 'item novo começa sem opções guardadas');
+
+// ---------- An item of the character over a craft in progress ----------
+{
+  const ring = copied('Rings', { name: 'Ruby Ring', props: [], req: '', implicit: ['+(20—30)% to Fire Resistance'] }, [['Prefix', '+92(85-99) to maximum Life']]);
+  await state.pickClass('Bows');
+  await state.requestImport(ring);
+  same([state.slug(), state.item().mods.length, state.replaceAsk()], ['Rings', 1, null], 'sem ações no histórico, o item do personagem entra direto');
+  await state.pickClass('Bows');
+  const bow = state.item();
+  state.history.set([{ item: bow, used: {}, label: 'x' }]);
+  state.used.set({ chaos: 1 });
+  await state.requestImport(ring);
+  same([state.item() === bow, state.history().length, state.used().chaos, state.replaceAsk() === ring], [true, 1, 1, true], 'com ações no histórico, pergunta antes e não mexe em nada');
+  await state.importText(state.replaceAsk());
+  same([state.slug(), state.history().length, Object.keys(state.used()).length, state.replaceAsk()], ['Rings', 0, 0, null], 'depois do sim, o item entra e o histórico e o gasto são zerados');
+}
 
 done();

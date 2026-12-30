@@ -1,4 +1,12 @@
 <section class="panel cfg">
+  @if (character.shown()) {
+    <div class="from">
+      <h3>{{ 'craft.start' | t }}</h3>
+      <button type="button" class="char" aria-haspopup="dialog" [title]="'craft.char.open' | t" [attr.aria-label]="'craft.char.open' | t" (click)="openCharacter()">
+        <app-icon name="user" [size]="18" />
+      </button>
+    </div>
+  }
   <div class="pickers">
     <label class="pk">
       <span>{{ 'craft.cat' | t }}</span>

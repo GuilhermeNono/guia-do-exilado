@@ -1,4 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { PobService } from '../background/pob.service';
 import { I18n } from '../i18n/i18n';
@@ -15,6 +16,10 @@ export class CharacterService {
 
   readonly info = computed(() => this.cfg.config().character ?? null);
   readonly active = computed(() => !!this.pob.characterProfile());
+  // Browser test: ?demo=1 shows a sample character (character-demo.ts).
+  readonly demo = !bridge.isElectron && /[?&]demo=1\b/.test(location.hash);
+  // There are items to show: My character and the picker of the Craft tab.
+  readonly shown = computed(() => this.demo || this.active());
 
   readonly pastedDate = computed(() => this.formatDate(this.info()?.pastedAt ?? 0));
 

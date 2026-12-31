@@ -11,6 +11,7 @@ export class GuideIconsService {
   private readonly map = signal<Record<string, string>>({});
   private readonly uniques = signal<Record<string, string>>({});
   private started = false;
+  private priced = false;
   private readonly local = inject(IconsService);
 
   icon(name: string): string {
@@ -25,33 +26,39 @@ export class GuideIconsService {
   }
 
   load(): void {
+    if (!this.priced) {
+      this.priced = true;
+      // Tried again on the next visit when something did not come.
+      void this.fetch().then((ok) => (this.priced = ok));
+    }
     if (this.started) return;
     this.started = true;
     void this.local.load();
-    void this.fetch();
     fetch('data/unique-icons.json')
       .then((r) => (r.ok ? r.json() : { names: {} }))
       .then((j: { names?: Record<string, string> }) => this.uniques.set(j.names ?? {}))
       .catch(() => (this.started = false));
   }
 
-  private async fetch(): Promise<void> {
+  private async fetch(): Promise<boolean> {
     try {
       const l = await bridge.price.leagues();
-      if (!l.ok) return;
+      if (!l.ok) return false;
       const league = l.data.suggested;
       const kinds = ['Currency', 'Essences', 'Runes'];
       const out: Record<string, string> = {};
-      await Promise.all(
+      const came = await Promise.all(
         kinds.map(async (k) => {
           const r = await bridge.price.ninja(league, k);
-          if (!r.ok || !r.data) return;
+          if (!r.ok || !r.data) return r.ok;
           for (const line of Object.values(r.data.lines)) if (line.image) out[line.name.toLowerCase()] = ninjaImage(line.image);
+          return true;
         }),
       );
-      this.map.set(out);
+      this.map.update((old) => ({ ...old, ...out }));
+      return came.every(Boolean);
     } catch {
-      /* no icons */
+      return false;
     }
   }
 }

@@ -323,7 +323,8 @@ export class CraftState {
     this.ilvl.set(r.item.ilvl);
     this.resetItem(r.item.base);
     this.item.set(r.item);
-    this.say(r.missed ? this.i18n.t('craft.import.missed', { n: r.missed }) : this.i18n.t('craft.import.ok'), r.missed ? 'err' : 'ok');
+    const out = r.missed + r.left;
+    this.say(out ? this.i18n.t('craft.import.missed', { n: out }) : this.i18n.t('craft.import.ok'), out ? 'err' : 'ok');
     return true;
   }
 

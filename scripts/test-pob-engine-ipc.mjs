@@ -115,6 +115,9 @@ const item = (text) => `Item Class: Rings\nRarity: Rare\nGale Loop\nRuby Ring\n-
   same(engineCalls('build loaded'), [], 'comparar: a build já aberta não é montada de novo');
   same((await evaluate('x', { buildPath: path.join(dir, 'apagada.xml') })).code, 'BUILD_NOT_FOUND', 'arquivo da build apagado: diz qual é o problema');
   same((await evaluate('x', { loadout: 'Boss' })).code, 'LOADOUT_NOT_FOUND', 'loadout que sumiu da build: diz qual é o problema');
+  for (const tier of ['', ' (Tier 2)']) await ask('pob:evaluate', { ...build, itemRaw: `Item Class: Helmets\r\nRarity: Rare\r\nCryptic Helm\r\n--------\r\nUnidentified${tier}\r\n` });
+  const helms = engine().filter(([name]) => name === 'evaluate_item_slots').map(([, raw]) => raw);
+  same([helms.length, /\nUnidentified\r\n$/.test(helms.at(-1))], [1, true], 'item não identificado com nível vai ao PoB2 como o sem nível (e nem é medido de novo)');
   fs.writeFileSync(path.join(saved, 'first.run'), '');
   await pobIpc.shutdownPobWorker();
   same((await evaluate('x')).code, 'POB_FIRST_RUN', 'PoB2 nunca aberto: não roda o instalador dele');

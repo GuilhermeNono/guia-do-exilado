@@ -198,13 +198,15 @@ function pobToGameText(raw: string, data: CraftClassData): string {
   const at = lines.findIndex((l) => /^Implicits: \d/.test(l));
   const count = at < 0 ? 0 : Number(/\d+/.exec(lines[at])![0]);
   const after = at < 0 ? [] : lines.slice(at + 1);
-  const fixed = after.slice(0, count).map(readLine).filter((l) => !l.tags.includes('{rune}'));
+  const isRune = (l: Line): boolean => l.tags.includes('{rune}');
+  const own = after.slice(0, count).map(readLine);
+  const fixed = own.filter((l) => !isRune(l));
   const isEnchant = (l: Line): boolean => l.tags.includes('{enchant}');
   const implicits = fixed.filter((l) => !isEnchant(l));
   const enchantRows = byText((add) => add(sourcesOf(data, true), ''));
-  const own = dataFor(data, base);
-  const tiers = tierMap(own);
-  const sideCap = (gen: number): number => sideMax({ slug: own.slug, base, ilvl: 82, rarity: 'rare', mods: [], sockets: 0, socketed: runesOf(raw, own), cap: rareCap(own) }, gen as 1 | 2);
+  const scoped = dataFor(data, base);
+  const tiers = tierMap(scoped);
+  const sideCap = (gen: number): number => sideMax({ slug: scoped.slug, base, ilvl: 82, rarity: 'rare', mods: [], sockets: 0, socketed: runesOf(raw, scoped), cap: rareCap(scoped) }, gen as 1 | 2);
   const mods = readMods(after.slice(count).filter((l) => !FLAG.test(l)).map(readLine), data, sideCap);
   const sections = [
     [`Item Class: ${data.title.en}`, `Rarity: ${rarity[0].toUpperCase()}${rarity.slice(1)}`, ...(rarity === 'rare' ? [lines[1]] : []), base.name].join('\n'),
@@ -213,6 +215,7 @@ function pobToGameText(raw: string, data: CraftClassData): string {
       : Number(field('Quality')) > 0 && `Quality: +${field('Quality')}%`,
     field('Sockets') && `Sockets: ${field('Sockets')}`,
     `Item Level: ${field('Item Level') || 82}`,
+    own.filter(isRune).map((l) => `${l.text} (rune)`).join('\n'),
     fixed.filter(isEnchant).map((l) => enchantText(l, enchantRows)).join('\n'),
     implicits.map((l) => `{ Implicit Modifier }\n${l.text}`).join('\n'),
     mods.map((m) => modText(m, tiers)).join('\n'),
@@ -229,12 +232,13 @@ const runesOf = (raw: string, data: CraftClassData): CraftSocket[] => runeNames(
 export function openPobItem(raw: string, classes: readonly CraftClassData[]): Opened | null {
   const found = classes.flatMap((d) => {
     const p = parseItem(pobToGameText(raw, d));
-    const r = p && importItem(p, d, runesOf(raw, d));
+    // With no "Rune:" lines, the augments are told from their effects.
+    const r = p && importItem(p, d, runeNames(raw).length ? runesOf(raw, d) : undefined);
     return r ? [{ d, r }] : [];
   });
   const best = found.sort((a, b) => b.r.item.base.name.length - a.r.item.base.name.length || a.r.missed - b.r.missed || a.r.off - b.r.off)[0];
   if (!best) return null;
   // A rune this class does not have, or with no socket for it, is reported too.
-  const lost = runeNames(raw).length - best.r.item.socketed.length;
-  return { d: best.d, r: { ...best.r, missed: best.r.missed + lost } };
+  const lost = Math.max(0, runeNames(raw).length - best.r.item.socketed.length);
+  return { d: best.d, r: { ...best.r, left: best.r.left + lost } };
 }

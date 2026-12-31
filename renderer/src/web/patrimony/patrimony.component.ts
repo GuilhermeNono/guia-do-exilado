@@ -7,6 +7,8 @@ import { IconsService } from '../background/icons.service';
 import { plainText } from '../background/plain-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { ninjaImage } from '../ui/ninja-image';
+import { waitText } from '../ui/wait-text';
 import { ACCOUNT_RE, CHART_H, type TabRow, UNPRICED, activeKind, chartNote, chips, sparkPoints, tabRows, valueDelta, valueHistory, visibleItems } from './patrimony-view';
 import { PatrimonyService } from './patrimony.service';
 import { StashSetupListComponent } from './stash-setup-list.component';
@@ -144,7 +146,7 @@ export class PatrimonyComponent {
   protected readonly partialText = computed(() => {
     const p = this.saved()?.partial;
     if (!p) return '';
-    if (p.code === 'wait') return this.i18n.t('pat.partial.wait', { s: p.retry });
+    if (p.code === 'wait') return this.i18n.t('pat.partial.wait', { t: waitText(p.retry) });
     return this.i18n.t('pat.partial.' + p.code);
   });
 
@@ -208,7 +210,7 @@ export class PatrimonyComponent {
   }
 
   protected icon(it: PatrimonyItem): string {
-    return (!it.unique && this.icons.get(it.name)) || it.icon;
+    return (!it.unique && this.icons.get(it.name)) || ninjaImage(it.icon);
   }
 
   protected kindLabel(id: string): string {

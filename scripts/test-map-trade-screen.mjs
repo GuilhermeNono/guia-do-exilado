@@ -59,11 +59,14 @@ installTsHarness({
     '../stash-search/regex.state': { RegexState },
     '../ui/busy.directive': { BusyDirective: class {} },
     '../ui/icon.component': { IconComponent: class {} },
+    '../ui/select.component': { SelectComponent: class {}, SelectOption: class {} },
+    '../ui/click-outside.directive': { ClickOutsideDirective: class {} },
+    '../ui/menu-pos': { MenuPos: class {}, NO_MENU_POS: {}, menuLeft: () => 0, menuPosFor: () => ({}) },
   },
 });
 transpileTs();
 const core = globalThis.__harnessModules['@angular/core'];
-Object.assign(core, { Pipe: () => () => undefined });
+Object.assign(core, { Pipe: () => () => undefined, HostListener: () => () => undefined, Injector: class {}, afterNextRender: () => undefined });
 provide(core.DestroyRef, { onDestroy: () => undefined });
 const web = '../renderer/src/web/';
 const { I18n } = await import(web + 'i18n/i18n.ts');
@@ -299,5 +302,28 @@ const relic = { ...emptySelection(), mods: { '#% increased maximum Honour': 20 }
   same(copied[1], copied[0], 'Só com 8 mods: a regex do jogo não muda');
   const ids = opened.map((u) => Object.values(searched(u).stats).flat().includes('pseudo.pseudo_number_of_affix_mods'));
   same([ids, open().trade.filters().eightMods], [[false, true], true], 'a contagem vai para o Trade e a escolha fica guardada');
+}
+{
+  // The page turns the Enter of the name field into a click on what has the focus after it.
+  store.clear();
+  const { maps } = open();
+  const { MapsProfileRowComponent } = await import(web + 'map-check/maps-profile-row.component.ts');
+  const html = fs.readFileSync(path.join(ROOT, 'renderer/src/web/map-check/maps-profile-row.component.html'), 'utf8');
+  const onEnter = new Function('row', '$event', `with (row) { ${html.match(/\(keydown\.enter\)="([^"]+)"/)[1]} }`);
+  let focused = null;
+  const dots = { focus: () => (focused = dots), getBoundingClientRect: () => ({}) };
+  provide(core.Injector, {});
+  provide(core.ElementRef, { nativeElement: { querySelector: (s) => (s === '.dots' ? dots : null) } });
+  const row = new MapsProfileRowComponent();
+  row.kind.set('avoid');
+  const pressEnter = () => {
+    let stopped = false;
+    onEnter(row, { preventDefault: () => (stopped = true) });
+    if (!stopped && focused === dots) row.toggleMenu({ currentTarget: dots });
+  };
+  row.openForm('new');
+  row.patchForm({ text: 'Farm novo' });
+  pressEnter();
+  same([maps.profileNames().includes('Farm novo'), row.form(), row.menuOpen()], [true, null, false], 'Enter no nome do perfil salva e deixa o menu fechado');
 }
 done();

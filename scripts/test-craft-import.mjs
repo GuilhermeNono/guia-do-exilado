@@ -42,6 +42,17 @@ assert.ok(bow.r.item.mods.some((m) => m.fractured), 'fractured mod kept');
 assert.ok(bow.r.item.mods.some((m) => m.src === 'desecrated'), 'desecrated mod kept');
 console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
 
+// The implicit keeps the roll of the copied item, runes come along and what the simulator has no place for is counted.
+{
+  assert.deepEqual(load('trarthan-cannon.txt').r.item.implicitVals, [33]);
+  assert.deepEqual(load('ritual-dagger-corrupted-blood.txt').r.item.implicitVals, [23]);
+  assert.equal(load('obsidian-dagger-ambush-bleed.txt').r.item.implicitVals, undefined, 'an implicit without a roll has nothing to keep');
+  const anointed = load('amulet-anointed-normal.txt').r;
+  const rune = load('behemoth-suit-rune-res.txt').r;
+  assert.deepEqual([anointed.missed, anointed.left, rune.missed, rune.left, dagger.r.left], [0, 2, 0, 0, 0]);
+  console.log('ok (implícito com o valor do item, runa importada e unção contada)');
+}
+
 // The tier shown is the one the game prints, on a modifier from an essence too.
 {
   const { p, r } = load('behemoth-suit-rune-res.txt');
@@ -271,6 +282,8 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   const corrupted = pob('Vaal Gloves', ['+24% to Fire Resistance', 'Corrupted'], ['{enchant}{rune}64% increased Armour, Evasion and Energy Shield', '{enchant}Damage Penetrates 12% Fire Resistance', '{enchant}20% increased Energy Shield']);
   assert.deepEqual(corrupted.r.item.enchants?.map((m) => modText(m, 'en')), ['Damage Penetrates 12% Fire Resistance', '20% increased Energy Shield']);
   assert.deepEqual([corrupted.r.missed, corrupted.r.item.mods.length, corrupted.r.item.corrupted], [0, 1, true]);
+  assert.deepEqual([corrupted.r.left, pob('Gold Amulet', [], ['{enchant}Allocates Paragon']).r.left, pob('Gold Amulet', []).r.left], [1, 1, 0], 'the rune and the anointment are counted apart');
+  assert.deepEqual(pob('Gold Amulet', [], ['{range:0.5}(12-20)% increased Rarity of Items found']).r.item.implicitVals, [16]);
   assert.deepEqual([pob('Gold Amulet', [], ['{enchant}Allocates Paragon']).r.item.enchants, pob('Gold Amulet', []).r.missed], [undefined, 0]);
 
   const boots = pob('Blacksteel Sabatons', ['28% increased Runic Ward', '+15 to Spirit', '21% increased Cooldown Recovery Rate']);

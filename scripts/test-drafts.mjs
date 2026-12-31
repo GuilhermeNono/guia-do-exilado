@@ -199,6 +199,24 @@ const titles = (store) => store.drafts().map((d) => d.body.title ?? d.body.name)
   await again.edit(item);
   same([again.draft(), again.note()?.bad], [null, true], 'sem internet e sem rascunho: avisa e não abre o editor vazio');
 
+  // The server answers after another text was opened.
+  let late;
+  const { open } = bridge.content;
+  bridge.content.open = () => new Promise((r) => (late = r));
+  const asked = again.edit(item);
+  await again.startNew('guide');
+  again.patch(guideText('novo, já digitando'));
+  late(good({ item, live: null, body: { kind: 'guide', lang: 'pt-BR', cover: '', about: [], ...guideText('do servidor') }, images: [] }));
+  await asked;
+  same([again.draft()?.key, again.draft()?.body.title], ['guide', 'novo, já digitando'], 'abriu um guia novo enquanto o publicado carregava: ele não toma o lugar do novo');
+  await again.removeDraft('guide');
+  const slow = again.edit(item);
+  again.leave();
+  late(good({ item, live: null, body: { kind: 'guide', lang: 'pt-BR', cover: '', about: [], ...guideText('do servidor') }, images: [] }));
+  await slow;
+  same(again.draft(), null, 'foi para outra aba enquanto o publicado carregava: o editor não abre sozinho');
+  bridge.content.open = open;
+
   // Deleted from another computer.
   disk.rows.set('guide:12', { key: 'guide:12', id: 12, body: { kind: 'guide', lang: 'pt-BR', cover: '', about: [], ...guideText('órfão') }, images: {}, message: '', savedAt: 5 });
   server.home = { role: 'partner', items: [], waiting: 0 };
@@ -282,5 +300,17 @@ const titles = (store) => store.drafts().map((d) => d.body.title ?? d.body.name)
   answers[3](good({ items: [row(3)], live: [] }));
   await Promise.all([older, newer]);
   same([store.queue().map((q) => q.id), store.loadingQueue(), store.queueError()], [[3], false, ''], 'e mostra a nova');
+
+  // Confirmed, but the public list takes a while, or fails, before it has the guide.
+  store.queue.set([{ ...row(3), askedUntil: 99 }]);
+  const said = [];
+  for (const sync of ['busy', 'failed', 'done', 'done']) {
+    const turn = store.loadQueue();
+    answers.at(-1)(good({ items: [], live: [{ id: 3, liveAt: 50 }], sync }));
+    await turn;
+    said.push(store.note() && [store.note().text, store.note().bad]);
+    store.note.set(null);
+  }
+  same(said, [['content.publishing', false], ['content.publish.failed', true], ['content.published', false], null], 'confirmado: diz que está publicando, que falhou ou que publicou, e só até chegar na lista');
 }
 done();

@@ -12,6 +12,7 @@ const { itemLogFile } = require('./item-log.cjs');
 const { revealDebugLog } = require('./support-log.cjs');
 const { hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
+const { ensureFolder } = require('../host-files/user-folder.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const gameFocus = require('../shortcuts/game-focus.cjs');
@@ -47,6 +48,20 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
+}
+
+// The timer saves by itself at each new act, maybe while the player exports: one at a time.
+let exporting = Promise.resolve();
+
+function saveExport(file, text) {
+  const run = async () => {
+    await ensureFolder(path.dirname(file));
+    await fs.promises.writeFile(file, text, 'utf8');
+    return file;
+  };
+  const saved = exporting.then(run);
+  exporting = saved.catch((err) => dlog('exportar: não gravado', { code: String(err?.code || 'erro') }));
+  return saved;
 }
 
 // Sections this window did not change keep what another window saved meanwhile.
@@ -152,23 +167,21 @@ function registerAppIpc() {
   });
   ipcMain.handle('export:save', (_e, { fileName, content }) => {
     const dir = exportsDir();
-    fs.mkdirSync(dir, { recursive: true });
     let safe = String(fileName || 'campanhas-poe2.csv').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '');
     if (!/\.(csv|json)$/i.test(safe) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe)) safe = 'campanhas-poe2.csv';
     const file = path.join(dir, safe);
     if (path.dirname(file) !== dir) throw new Error(tr('Nome de arquivo inválido', 'Invalid file name'));
     // BOM only for CSV, so Excel opens it as UTF-8; JSON readers reject it.
     const bom = /\.csv$/i.test(safe) ? '\ufeff' : '';
-    fs.writeFileSync(file, bom + String(content ?? ''), 'utf8');
-    return file;
+    return saveExport(file, bom + String(content ?? ''));
   });
   // Never over a running game: only once it was closed.
   ipcMain.on('sessions:reveal', () => {
     if (shared.gameMissing && shared.config?.sessions?.summary !== false) mainWindow.showMain();
   });
-  ipcMain.handle('shell:openExports', () => {
-    fs.mkdirSync(exportsDir(), { recursive: true });
-    return shell.openPath(exportsDir());
+  ipcMain.handle('shell:openExports', async () => {
+    const made = await ensureFolder(exportsDir()).then(() => true, () => false);
+    return shell.openPath(made ? exportsDir() : app.getPath('documents'));
   });
   ipcMain.handle('shell:openItemLog', () => {
     const file = itemLogFile();

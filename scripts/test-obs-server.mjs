@@ -348,8 +348,8 @@ await test('depois da rolagem o realce vai para a linha que ficou debaixo do mou
 
 await test('dica com caminho de pasta (nome do Windows) não vai para a live', () => {
   const web = path.resolve(import.meta.dirname, '../renderer/src/web');
-  const hints = fs.readdirSync(web, { recursive: true }).filter((f) => /\.(html|component\.ts)$/.test(f)).flatMap((f) => fs.readFileSync(path.join(web, f), 'utf8').match(/<[^>]*\[title\]="[^"]*(log\.file\(\)|pobPath)[^>]*>/g) ?? []);
-  assert.ok(hints.length >= 3, 'não achou as dicas');
+  const hints = fs.readdirSync(web, { recursive: true }).filter((f) => /\.(html|component\.ts)$/.test(f)).flatMap((f) => fs.readFileSync(path.join(web, f), 'utf8').match(/<[^>]*\[title\]="[^"]*(log\.file\(\)|pobPath|errorDetail)[^>]*>/g) ?? []);
+  assert.ok(hints.length >= 4, 'não achou as dicas');
   for (const h of hints) assert.match(h, /data-obs-private/, h);
 });
 

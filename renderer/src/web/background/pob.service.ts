@@ -156,7 +156,8 @@ export class PobService implements OnDestroy {
         this.setErr(res);
         return null;
       }
-      this.validation.set(res.data);
+      // A wrong folder just picked is refused; the one in use keeps its own check.
+      if (res.data.valid || target === (this.pobConfig().pobPath ?? '').trim()) this.validation.set(res.data);
       if (!res.data.valid) {
         this.error.set(this.i18n.t('pob.err.path'));
         this.errorCode.set(res.data.code || 'POB_PATH_INVALID');
@@ -495,11 +496,16 @@ export class PobService implements OnDestroy {
     }
   }
 
-  async evaluateText(itemRaw: string): Promise<PobReply<PobEvaluateData>> {
+  private evalSeq = 0;
+
+  // `wanted` = the screen still shows this item; its error is only said while it does.
+  async evaluateText(itemRaw: string, wanted: () => boolean = () => true): Promise<PobReply<PobEvaluateData>> {
     const prof = this.activeProfile();
     if (!prof || !prof.xmlPath) {
       return { ok: false, error: 'No PoB2 build profile selected.', code: 'NO_BUILD_LOADED' };
     }
+    const seq = ++this.evalSeq;
+    const current = () => seq === this.evalSeq && wanted();
     this.busy.set(true);
     this.clearError();
     try {
@@ -507,22 +513,24 @@ export class PobService implements OnDestroy {
       const langErr = this.lang.isPt(itemRaw) ? await this.lang.load() : null;
       if (langErr) {
         const fail = { ok: false as const, error: langErr, code: 'TRANSLATION_FAILED' };
-        this.setErr(fail, 'item');
+        if (current()) this.setErr(fail, 'item');
         return fail;
       }
       const res = await bridge.pob.evaluate({
         itemRaw: this.lang.translate(itemRaw),
         ...this.buildOpts(prof),
       });
+      if (!current()) return res;
       if (!res.ok && res.code === 'LOADOUT_NOT_FOUND' && prof.loadoutId && (await this.loadActiveProfile())) {
-        const again = await this.evaluateText(itemRaw);
+        const again = await this.evaluateText(itemRaw, wanted);
         if (again.ok) this.setErr(res);
         return again;
       }
       if (!res.ok) this.setErr(res, 'item');
       return res;
     } finally {
-      this.busy.set(false);
+      // A newer item is still being measured.
+      if (seq === this.evalSeq) this.busy.set(false);
     }
   }
 

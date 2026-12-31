@@ -303,7 +303,9 @@ export class SelectComponent {
     if (this.disabled()) return;
     const el = (this.host.nativeElement as HTMLElement).querySelector('button') as HTMLElement;
     const r = el.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 12;
+    // The bar at the bottom of the main window covers the list.
+    const bar = document.querySelector('.statusbar')?.getBoundingClientRect().height ?? 0;
+    const below = window.innerHeight - bar - r.bottom - 12;
     const above = r.top - 12;
     const wantH = Math.min(320, this.sorted().length * 38 + 14 + (this.searchable() ? 53 : 0));
     const flip = below < wantH && above > below;

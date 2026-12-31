@@ -94,6 +94,7 @@ export class CompareTabComponent {
   // pickSlot off: an item for sale is compared with the slot it was searched for.
   test(text: string, pickSlot = true): void {
     this.store.runSeq++;
+    this.dropRefusal();
     const ok = !!readItemText(text);
     this.clipError.set(!ok);
     // Without an item the field is what is left on screen, never an older comparison.
@@ -102,7 +103,14 @@ export class CompareTabComponent {
     if (ok) void this.run(pickSlot);
   }
 
+  // The notice was about an item that is no longer there.
+  private dropRefusal(): void {
+    if (this.store.refusal && this.pob.errorCode() === this.store.refusal) this.pob.clearError();
+    this.store.refusal = '';
+  }
+
   protected onInput(text: string): void {
+    this.dropRefusal();
     this.raw.set(text);
     this.clipError.set(false);
     this.result.set(null);
@@ -125,7 +133,7 @@ export class CompareTabComponent {
     this.store.resultFor = this.pob.loadedBuild();
     this.store.refusal = '';
     if (this.pob.weaponsUnused()) return this.result.set(null);
-    const res = await this.pob.evaluateText(raw);
+    const res = await this.pob.evaluateText(raw, () => my === this.store.runSeq);
     // A newer item was sent meanwhile: this older answer must not cover it.
     if (my !== this.store.runSeq) return;
     this.result.set(res.ok ? res.data : null);

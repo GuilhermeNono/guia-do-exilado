@@ -272,6 +272,6 @@ export class GuideEditorComponent {
     this.store.step.set(2);
     if (chapter) this.store.chapter.set(Number(chapter) - 1);
     this.badBlock.set(block ? `${chapter}:${block}` : '');
-    setTimeout(() => document.querySelector('app-guide-editor .bad')?.scrollIntoView({ block: 'center' }));
+    setTimeout(() => document.querySelector('app-guide-editor .blk.bad')?.scrollIntoView({ block: 'center' }));
   }
 }

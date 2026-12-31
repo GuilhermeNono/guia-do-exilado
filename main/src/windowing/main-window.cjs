@@ -84,6 +84,11 @@ function createMainWindow() {
     syncTitleBar();
     splashWindow.finishSplash();
   });
+  // Chromium keeps the zoom by address, and the router's own address still has the one from an earlier run.
+  shared.mainWin.webContents.on('did-navigate-in-page', (_e, _url, isMainFrame) => {
+    const { webContents } = shared.mainWin ?? {};
+    if (isMainFrame && webContents && webContents.getZoomFactor() !== appZoom()) webContents.setZoomFactor(appZoom());
+  });
   shared.mainWin.once('ready-to-show', () => {
     if (shared.config?.window?.startMinimized === true && !process.env.GDE_SNAPSHOT_DIR) return;
     if (foregroundInfo().poeFocused) shared.mainWin.showInactive();

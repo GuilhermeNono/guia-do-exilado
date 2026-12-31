@@ -243,6 +243,7 @@ dropCrashedWindows(app);
 app.on('before-quit', () => {
   shared.quitting = true;
   shared.stateStore?.flush();
+  shared.trade?.limits.flush();
   void pobIpc.shutdownPobWorker();
 });
 

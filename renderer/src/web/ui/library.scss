@@ -327,10 +327,6 @@
   font-size: var(--fs-xs);
   font-style: normal;
   white-space: nowrap;
-  &.other {
-    border-color: var(--line-2);
-    color: var(--muted);
-  }
 }
 
 .empty {

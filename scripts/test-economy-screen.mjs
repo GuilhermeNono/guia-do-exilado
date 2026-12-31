@@ -293,6 +293,48 @@ for (const failed of [false, true]) {
   }
 }
 
+// The unique prices of a league: none at all is not a failure.
+for (const [what, uniques, expected] of [
+  ['nenhum preço', () => ({ ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } }), [false, true]],
+  ['os preços não vieram', () => ({ ok: false, error: 'fora' }), [true, false]],
+  ['uma categoria vazia e as outras fora', (k) => (k === 'UniqueRelics' ? { ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } } : { ok: false, error: 'fora' }), [true, false]],
+]) {
+  const { ready } = open({ tab: 'gamble', league: 'Standard' });
+  const real = main.ninja;
+  main.ninja = (l, k) => (k.startsWith('Unique') ? uniques(k) : real(l, k));
+  const part = new EconomyGambleComponent();
+  await Promise.all([ready, part.ngOnInit()]);
+  effects.forEach((fn) => fn(() => undefined));
+  await settle();
+  same([part.failed(), part.noPrices(), part.waiting()], [...expected, false], `gamble, ${what}: diz o que aconteceu`);
+}
+
+for (const [what, answer, expected] of [
+  ['liga sem preço nenhum', () => ({ ok: true, data: { at: now, rates: { exalted: 50 }, unpriced: {}, lines: {} } }), [false, true]],
+  ['os preços não vieram', () => ({ ok: false, error: 'fora' }), [true, false]],
+]) {
+  const { ready } = open({ tab: 'byname', league: 'Standard' });
+  main.ninja = answer;
+  const part = new EconomyBynameComponent();
+  await Promise.all([ready, part.ngOnInit()]);
+  effects.forEach((fn) => fn(() => undefined));
+  await settle();
+  same([part.failed(), part.noData(), part.waiting()], [...expected, false], `altas e quedas, ${what}: diz o que aconteceu`);
+}
+
+// The language changed with a warning on screen: it is written again in the new one.
+for (const [from, answers, pt, en] of [
+  ['ligas', { leagues: () => ({ ok: false, error: 'Sem conexão com o site de trade.', code: 'offline-trade' }) }, 'Sem conexão com o site de trade.', 'No connection to the trade site.'],
+  ['preços', { ninja: () => ({ ok: false, error: 'Sem conexão com o poe.ninja.', code: 'offline-ninja' }) }, 'Sem conexão com o poe.ninja.', 'No connection to poe.ninja.'],
+  ['site fora do ar', { leagues: () => ({ ok: false, error: 'fora', code: 'down' }) }, 'O site de trade parece estar fora do ar ou em manutenção. Tente de novo em alguns minutos.', 'The trade site seems to be down or under maintenance. Try again in a few minutes.'],
+]) {
+  const { state, ready } = open({ answers });
+  await ready;
+  const shown = [state.error()];
+  config.update((c) => ({ ...c, ui: { ...c.ui, lang: 'en' } }));
+  same([...shown, state.error()], [pt, en], `erro (${from}): segue o idioma da interface`);
+}
+
 // The tab changed while the prices were still coming.
 {
   let online = false;

@@ -23,6 +23,8 @@ export const DEFAULT_WEIGHTS: PobTraderStatWeight[] = [
   { stat: 'TotalEHP', label: 'Effective Hit Pool', weightMult: 0.5 },
 ];
 export const MAX_PAGES = 10;
+export const MAX_LEVEL = 100;
+export const MAX_SOCKETS = 6;
 
 export const UPGRADER_TABS = ['gear', 'upgrade', 'compare'] as const;
 export type UpgraderTab = (typeof UPGRADER_TABS)[number];
@@ -68,9 +70,10 @@ export class PobUpgradeStore {
   readonly minSockets = signal<number | null>(null);
   readonly includeCorrupted = signal(true);
   readonly includeMirrored = signal(false);
+  private readonly slotPicked = computed(() => `${this.pob.activeProfile()?.id ?? ''}|${this.pastedAt()}|${this.selectedSlot()}|${this.selectedNodeId() ?? ''}`);
   // Off again whenever the slot or the character changes.
   readonly onlyUnique = linkedSignal({
-    source: () => `${this.pob.activeProfile()?.id ?? ''}|${this.pastedAt()}|${this.selectedSlot()}|${this.selectedNodeId() ?? ''}`,
+    source: this.slotPicked,
     computation: () => false,
   });
   // Listings are measured as sold, with their own runes and anoint, like the in-game card.

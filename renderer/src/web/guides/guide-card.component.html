@@ -12,16 +12,13 @@
     <button type="button" [class.on]="state.isFav(guide.id)" [attr.aria-pressed]="state.isFav(guide.id)" [title]="(state.isFav(guide.id) ? 'guides.delFav' : 'guides.addFav') | t" [attr.aria-label]="'guides.addFav' | t" (click)="state.toggle('fav', guide.id)"><app-icon name="star" [size]="16" /></button>
   </div>
   <div class="bd">
-    <small class="kd">{{ 'guides.cat.' + guide.category | t }} · <b [class]="'lvl ' + guide.level" [title]="'guides.lvl.' + guide.level + '.d' | t">{{ 'guides.lvl.' + guide.level | t }}</b></small>
+    <small class="kd">{{ 'guides.cat.' + guide.category | t }} · <b [class]="'lvl ' + guide.level" [title]="'guides.lvl.' + guide.level + '.d' | t">{{ 'guides.lvl.' + guide.level | t }}</b>@if (guide.lang && guide.lang !== i18n.lang()) { · {{ 'builds.l.' + guide.lang | t }} }</small>
     <h3><button type="button" class="open" [attr.data-guide]="guide.id" (click)="state.open(guide)">{{ state.loc(guide.title) }}</button></h3>
     <p>{{ state.loc(guide.desc) }}</p>
     <div class="ft last">
       <span>{{ state.creator(guide.creator)?.name ?? '—' }} · {{ guide.readMin }} min</span>
       @if (state.creator(guide.creator)?.partner) {
         <i class="ptag">{{ 'content.partner' | t }}</i>
-      }
-      @if (guide.lang && guide.lang !== i18n.lang()) {
-        <i class="ptag other">{{ 'builds.l.' + guide.lang | t }}</i>
       }
       @if (state.isDone(guide.id)) {
         <span class="ok"><app-icon name="check" [size]="13" /> {{ 'guides.done' | t }}</span>

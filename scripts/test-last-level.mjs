@@ -9,7 +9,7 @@ import { useAngularResource, useAngularSignals } from './fixtures/angular-signal
 import { installTsHarness, provide } from './fixtures/test-harness.mjs';
 
 const names = (...list) => Object.fromEntries(list.map((n) => [n, class {}]));
-const services = { ...names('LogWatcherService', 'I18n', 'TPipe', 'ConfigService', 'DataService') };
+const services = { ...names('LogWatcherService', 'I18n', 'TPipe', 'ConfigService', 'DataService', 'PobService', 'LevelService') };
 let answer = null;
 installTsHarness({
   virtual: {
@@ -17,6 +17,8 @@ installTsHarness({
     '../background/log-watcher.service': services,
     '../background/config.service': services,
     '../background/data.service': services,
+    '../background/pob.service': services,
+    '../leveling/level.service': services,
     '../i18n/i18n': services,
     '@angular/core/rxjs-interop': { takeUntilDestroyed: () => (x) => x },
   },
@@ -25,6 +27,7 @@ const { signal } = useAngularSignals();
 const settle = useAngularResource();
 const { levelSummary, xpOfLevel } = await import('../renderer/src/web/my-character/level-xp.ts');
 const { LevelBoxComponent } = await import('../renderer/src/web/my-character/level-box.component.ts');
+const { CharacterService } = await import('../renderer/src/web/my-character/character.service.ts');
 const { lastLevel } = createRequire(import.meta.url)('../main/src/host-files/last-level.cjs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-last-level-'));
@@ -129,6 +132,17 @@ try {
   assert.deepEqual([await shown('Lich', mage), await shown('Bruxa', mage), await shown('Cronomante', mage)], [false, false, false], 'outro personagem no jogo: o quadro some');
   assert.deepEqual([await shown('Stormweaver', mage), await shown('Tecetormentas', mage), await shown('Sorceress', { className: 'Sorceress', ascendancy: 'None' })], [true, true, true], 'o mesmo personagem');
   assert.deepEqual([await shown('Stormweaver', { className: 'Sorceress', ascendancy: 'None' }), await shown('', mage), await shown('ストーム', mage), await shown('Lich', undefined)], [true, true, true, true], 'sem como saber: fica');
+
+  // "Paste again" only when the one who leveled may be the pasted character.
+  const old = (className, pasted) => {
+    provide(services.LogWatcherService, { className: signal(className) });
+    provide(services.LevelService, { charLevel: signal(100) });
+    provide(services.PobService, { characterProfile: signal({}) });
+    provide(services.ConfigService, { config: signal({ character: { level: 92, ...pasted } }) });
+    return new CharacterService().stale()?.now ?? null;
+  };
+  assert.deepEqual([old('Lich', mage), old('Bruxa', mage), old('Cronomante', mage)], [null, null, null], 'outro personagem no jogo: não pede para colar de novo');
+  assert.deepEqual([old('Tecetormentas', mage), old('Stormweaver', { className: 'Sorceress', ascendancy: 'None' }), old('Sorceress', mage), old('', mage)], [100, 100, 100, 100], 'o mesmo personagem, mesmo que tenha ascendido depois');
   console.log('último nível: OK');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

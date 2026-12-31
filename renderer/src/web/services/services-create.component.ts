@@ -89,10 +89,12 @@ export class ServicesCreateComponent {
     return '';
   });
 
+  private readonly opener = document.activeElement as HTMLElement | null;
+
   constructor() {
     // Tab goes on inside the dialog, not in the page behind it.
     const host = inject<ElementRef<HTMLElement>>(ElementRef);
-    afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('.modal')?.focus());
+    afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('.modal')?.focus({ preventScroll: true }));
     effect(() => {
       const types = typesOf(this.kind());
       if (!types.includes(this.type())) this.type.set(types[0]);
@@ -101,6 +103,10 @@ export class ServicesCreateComponent {
       const links = this.links();
       if (!links.some((l) => l.id === this.linkId())) this.linkId.set(links[0]?.id ?? 0);
     });
+  }
+
+  ngOnDestroy(): void {
+    if (this.opener?.isConnected) this.opener.focus();
   }
 
   @HostListener('document:keydown.escape')

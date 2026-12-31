@@ -1,6 +1,8 @@
 // Usage: npm run test:upgrader-service
 // The Upgrader's search as the player uses it: what is asked, for which slot, league and character, and what stays on screen
 // when something changes in the middle. Real services; the PoB2 engine and the trade site are answered here.
+import fs from 'node:fs';
+import path from 'node:path';
 import { collector, installTsHarness, provide, signal } from './fixtures/test-harness.mjs';
 import { transpileTs } from './fixtures/transpile-hook.mjs';
 
@@ -42,6 +44,7 @@ class DataService {}
 class IconsService {}
 class ItemLangService {}
 class MapInfoService {}
+class ItemArtService {}
 installTsHarness({
   virtual: {
     './bridge': { bridge },
@@ -52,6 +55,14 @@ installTsHarness({
     '../background/icons.service': { IconsService },
     '../item-check/item-lang.service': { ItemLangService },
     './map-info.service': { MapInfoService },
+    '../item-check/item-art.service': { ItemArtService },
+    '@angular/common': { NgTemplateOutlet: class {} },
+    './compare-medal.component': { CompareMedalComponent: class {} },
+    '../compare/compare-result.component': { CompareResultComponent: class {} },
+    './gear-strip.component': { GearStripComponent: class {} },
+    './item-card.component': { ItemCardComponent: class {} },
+    '../ui/busy.directive': { BusyDirective: class {} },
+    '../ui/icon.component': { IconComponent: class {} },
   },
 });
 transpileTs();
@@ -68,7 +79,7 @@ const linkedSignal = ({ source, computation }) => {
   return read;
 };
 const effect = (fn) => (effects.push(fn), fn());
-Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: () => () => undefined, linkedSignal, effect, resource: () => undefined });
+Object.assign(globalThis.__harnessModules['@angular/core'], { Pipe: () => () => undefined, linkedSignal, effect, resource: () => undefined, model: signal });
 const web = '../renderer/src/web/';
 const { I18n } = await import(web + 'i18n/i18n.ts');
 const { PobService } = await import(web + 'background/pob.service.ts');
@@ -76,6 +87,9 @@ const { WaystoneTradeService } = await import(web + 'map-check/waystone-trade.se
 const { PobUpgradeStore } = await import(web + 'upgrader/pob-upgrade.store.ts');
 const { UpgradeSearchService } = await import(web + 'upgrader/upgrade-search.service.ts');
 const { UpgraderGearService } = await import(web + 'upgrader/upgrader-gear.service.ts');
+const { CompareTabComponent } = await import(web + 'upgrader/compare-tab.component.ts');
+const { CompareTabStore } = await import(web + 'upgrader/compare-tab.store.ts');
+const { CompareCardComponent } = await import(web + 'compare/compare-card.component.ts');
 const PT_ITEM = 'Classe do Item: Capacetes';
 const PT_RARE = 'Classe do Item: Capacetes\nRaridade: Raro\nFronte Vingança\nCoroa de Ferro\n--------\nNível do Item: 80';
 let dictionaries = null;
@@ -440,6 +454,18 @@ for (const [lang, text] of [['pt-BR', 'Não deu para buscar agora. Detalhe: sem 
   const s = await open();
   const pages = [0, 99, '', 'abc', '3'].map((v) => (s.setPages(v), s.fetchPages()));
   same(pages, [1, 10, 10, 10, 3], 'páginas: de 1 a 10, e campo vazio busca todas');
+  const box = { value: '103' };
+  s.fetchPages.set(10);
+  s.typedPages(box);
+  same([box.value, s.fetchPages()], ['10', 10], 'páginas: o campo mostra o número que vale');
+  same([-5, 0, null, 2.5].map((v) => (s.maxPrice.set(v), s.maxLevel.set(v), s.minSockets.set(v), s.tidyLimits(), [s.maxPrice(), s.maxLevel(), s.minSockets()].join())), [',,', ',,', ',,', '2.5,3,3'], 'limite que a busca ignora não fica na tela');
+  same([[500, 99, -7], [98.5, 1.5, 0.35]].map(([level, sockets, weight]) => (s.maxLevel.set(level), s.minSockets.set(sockets), s.minWeight.set(weight), s.tidyLimits(), [s.maxLevel(), s.minSockets(), s.minWeight()].join())), ['100,6,', '99,2,0.35'], 'nível até 100 e encaixes até 6, em número inteiro; nota mínima sem negativo');
+  s.minWeight.set(null);
+  const web = path.join(import.meta.dirname, '..', 'renderer/src/web/upgrader');
+  const field = (file, name) => fs.readFileSync(path.join(web, file), 'utf8').match(/<input[^>]*>/g).find((tag) => tag.includes(name));
+  ok(/\(change\)="s\.typedPages/.test(field('search-options.component.html', 'fetchPages')) && !/ngModel/.test(field('search-options.component.html', 'fetchPages')), 'páginas: só vale ao sair do campo, então dá para apagar e digitar');
+  ok(/\(change\)="s\.tidyLimits\(\)"/.test(field('search-filters.component.ts', 's.maxPrice()')), 'preço máximo é conferido ao sair do campo');
+  for (const name of ['s.maxLevel()', 's.minSockets()', 's.minWeight()']) ok(/\(change\)="s\.tidyLimits\(\)"/.test(field('search-options.component.html', name)), `${name} é conferido ao sair do campo`);
   s.setWeight('FullDPS', 50);
   s.setWeight('TotalEHP', '-2');
   same(s.statWeights().map((w) => w.weightMult), [5, 0], 'peso fica entre 0 e 5');
@@ -455,5 +481,115 @@ for (const [lang, text] of [['pt-BR', 'Não deu para buscar agora. Detalhe: sem 
   s.pickSlot('Helmet', null);
   await settle();
   same([s.blockedMods(), s.slotMods()[0].id], [[], 'Helmet-1'], 'outro espaço começa sem os mods do anterior, com a lista dele');
+}
+
+// ---------- Names of the build numbers ----------
+{
+  // PoB2's own list (powerStatList): the ones without DPS come again for the minions, but for a few.
+  const DAMAGE = ['FullDPS', 'CombinedDPS', 'TotalDPS', 'WithImpaleDPS', 'BleedDPS', 'IgniteDPS', 'PoisonDPS'];
+  const PLAYER = ['AverageDamage', 'TotalDot', 'Str', 'Dex', 'Int', 'Spirit', 'EffectiveLootRarityMod', 'LightRadiusMod'];
+  const HITS = ['Physical', 'Lightning', 'Cold', 'Fire', 'Chaos'].flatMap((t) => [`${t}MaximumHitTaken`, `${t}TakenHit`]);
+  const BOTH = ['Speed', 'Life', 'LifeRegen', 'LifeLeechRateTotal', 'Armour', 'Evasion', 'EnergyShield', 'EnergyShieldRecoveryCap', 'EnergyShieldRegen', 'EnergyShieldLeechRateTotal', 'Mana', 'ManaRegen', 'ManaLeechRateTotal', 'Ward', 'TotalAttr', 'MeleeAvoidChance', 'SpellAvoidChance', 'ProjectileAvoidChance', 'TotalEHP', 'SecondMinimalMaximumHitTaken', ...HITS, 'CritChance', 'CritMultiplier', 'BleedChance', 'FreezeChance', 'IgniteChance', 'ShockChance', 'EffectiveMovementSpeedMod', 'BlockChance', 'SpellBlockChance', 'SpellSuppressionChance'];
+  const stats = [...DAMAGE, ...PLAYER, ...BOTH, ...BOTH.map((s) => `Minion${s}`)];
+  for (const lang of ['pt-BR', 'en']) {
+    const s = await open({ lang, getMeta: () => good({ ...metaOf(92), power_stats: stats.map((stat) => ({ stat, label: 'SEM NOME' })) }) });
+    s.statWeights.set([]);
+    const labels = s.statOptions().map((o) => o.label);
+    same([labels.length, labels.filter((l) => /SEM NOME|[{}]|pob\./.test(l))], [stats.length, []], `todo número da build tem nome (${lang})`);
+    same(new Set(labels).size, stats.length, `e nenhum nome se repete (${lang})`);
+    same(s.statLabel('SomethingNew', 'Something New'), 'Something New', 'número que o PoB2 criar depois mostra o nome dele');
+  }
+}
+
+// ---------- Compare item ----------
+const ITEM = (name) => `Item Class: Rings\nRarity: Rare\n${name}\nRuby Ring\n--------\nItem Level: 80`;
+async function openCompare(replies) {
+  const s = await open(replies);
+  provide(UpgradeSearchService, s);
+  provide(UpgraderGearService, { selected: () => null, slots: () => [], autoSlot: '', pick: () => undefined });
+  provide(CompareTabStore, new CompareTabStore());
+  return { s, pob: s.pob, tab: new CompareTabComponent() };
+}
+const measured = (name) => good({ of: name, slots: [], recommended_slot: 'Ring 1' });
+{
+  const { pob, tab } = await openCompare();
+  const [old, now] = [later(), later()];
+  bridge.pob.evaluate = async (o) => (/Velho/.test(o.itemRaw) ? (await old.wait, { ok: false, code: 'ITEM_UNSUPPORTED', error: 'x' }) : (await now.wait, measured('novo')));
+  tab.test(ITEM('Velho'));
+  tab.test(ITEM('Novo'));
+  old.open();
+  await settle();
+  same([pob.busy(), pob.error()], [true, ''], 'recusa do item anterior não vira erro nem apaga o "comparando" do novo');
+  now.open();
+  await settle();
+  same([pob.busy(), pob.error(), tab.result()?.of], [false, '', 'novo'], 'e o novo termina normalmente');
+}
+{
+  const { pob, tab } = await openCompare();
+  const old = later();
+  bridge.pob.evaluate = async () => (await old.wait, { ok: false, code: 'ITEM_UNSUPPORTED', error: 'x' });
+  tab.test(ITEM('Velho'));
+  tab.onInput('');
+  old.open();
+  await settle();
+  same([pob.busy(), pob.error()], [false, ''], 'campo apagado durante a conta: sem erro de um item que não está mais lá, e nada fica preso');
+  tab.test(ITEM('Velho'));
+  await settle();
+  const said = pob.errorCode();
+  tab.onInput('');
+  same([said, pob.error(), pob.errorCode()], ['ITEM_UNSUPPORTED', '', ''], 'item recusado e depois apagado: o aviso sai junto');
+}
+{
+  const { pob, tab } = await openCompare();
+  const asked = [];
+  bridge.pob.evaluate = async (o) => (asked.push(o.weaponSet), measured('anel'));
+  bridge.pob.setPreset = async (o) => good({ of: o.context, presets: {}, build: { build: { weapon_set: o.weaponSet || 1 }, weapon_set_unused: o.weaponSet === 2 } });
+  await pob.useWeaponSet(2);
+  same(pob.weaponsUnused(), true, 'armas 2 sem habilidade de dano');
+  tab.test(ITEM('Anel'));
+  await settle();
+  same([asked, tab.result(), pob.busy()], [[], null, false], 'com armas que nenhuma habilidade usa, o item não é comparado');
+  await pob.useWeaponSet(1);
+  tab.test(ITEM('Anel'));
+  await settle();
+  same([asked, tab.result()?.of], [[0], 'anel'], 'e de volta às armas da build é');
+}
+{
+  const { s } = await openCompare();
+  await s.pob.useWeaponSet(2);
+  await update();
+  sent.length = 0;
+  s.pasteUrl.set('https://www.pathofexile.com/trade2/search/poe2/Dawn/abc');
+  await s.runSearch();
+  await s.runUrlSearch();
+  same([s.canSearch(), calls('searchUpgrades').length + calls('evaluateUrl').length, s.searching()], [false, 0, false], 'nem buscar nem testar um link com armas que nenhuma habilidade usa');
+}
+{
+  const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'renderer/src/web/upgrader/compare-tab.component.html'), 'utf8');
+  const [, refused] = /@else if \(item\(\)\) \{\s*<p class="muted">\{\{ ([^}]*) \}\}/.exec(html) ?? [];
+  ok(html.indexOf('item() && pob.weaponsUnused()') > 0 && html.indexOf('item() && pob.weaponsUnused()') < html.indexOf('upg.changes.none'), 'armas sem uso: "O que muda" não diz que o item tem defeito');
+  ok(refused?.includes('pob.error()') && refused.includes('upg.changes.none') && html.indexOf('upg.changes.none') < html.indexOf('upg.changes.wait'), 'item colado que não dá para comparar: "O que muda" diz por quê, e não pede para colar');
+}
+
+// ---------- Names on the comparison card ----------
+{
+  const PT = { uniques: { Mageblood: 'Sangue Mágico', "Runeseeker's Call": 'Vocação do Caça-runas' }, bases: { 'Ruby Ring': 'Anel de Rubi' } };
+  const pictures = [];
+  provide(ItemArtService, { load: () => undefined, named: (name) => (pictures.push(name), '') });
+  const names = (mode, { item, against, raw = '' }) => {
+    provide(DataService, { namesMode: () => mode, gameName: (en, kind) => (mode === 'pt' && PT[kind]?.[en]) || en });
+    const card = new CompareCardComponent();
+    card.raw.set(raw);
+    card.data.set({ slots: [], presentation: { item_name: item[0], base_type: item[1], rarity: item[2], compared_against: { name: against[0], base_type: against[1] } } });
+    card.oldImage();
+    return [card.oldName(), card.newName()];
+  };
+  const belts = { item: ['Mageblood, Utility Belt', 'Utility Belt', 'UNIQUE'], against: ['Mageblood, Utility Belt', 'Utility Belt'] };
+  same(names('pt', belts), ['Sangue Mágico', 'Sangue Mágico'], 'cartão de comparação: únicos com o jogo em português');
+  same(names('en', belts), ['Mageblood', 'Mageblood'], 'e com o jogo em inglês');
+  same(names('pt', { item: ['Ruby Ring', 'Ruby Ring', 'NORMAL'], against: ['Gale Loop, Ruby Ring', 'Ruby Ring'] }), ['Gale Loop', 'Anel de Rubi'], 'base traduzida; nome sorteado de raro fica como está');
+  const copied = 'Classe do Item: Capacetes\nRaridade: Único\nVocação do Caça-runas\nCoroa\n--------\nNível do Item: 80';
+  same(names('pt', { item: ["Runeseeker's Call", 'Crown', 'UNIQUE'], against: ["Runeseeker's Call, Crown", 'Crown'], raw: copied }), ['Vocação do Caça-runas', 'Vocação do Caça-runas'], 'o mesmo item dos dois lados tem o mesmo nome');
+  ok(pictures.every((n) => !/Sangue|Voca/.test(n)), 'a imagem continua sendo procurada pelo nome em inglês');
 }
 done();

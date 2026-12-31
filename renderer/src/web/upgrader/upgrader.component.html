@@ -11,7 +11,7 @@
 
 @if (pob.error()) {
   <p class="error" role="alert">
-    <span [title]="pob.errorDetail()">{{ pob.error() }}</span>
+    <span data-obs-private [title]="pob.errorDetail()">{{ pob.error() }}</span>
     @if (pob.activeProfile() && !pob.loadedBuild()) {
       <button type="button" class="link-btn" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.loadActiveProfile()">{{ 'upg.retry' | t }}</button>
     }

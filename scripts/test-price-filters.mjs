@@ -18,7 +18,7 @@ const { propertyFilters, applyQuality } = await import('../renderer/src/web/pric
 const { mapFilters } = await import('../renderer/src/web/price-check/filters/pseudo/map-property.ts');
 const { canonicalClass } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
 const { CATALYSTS, TAG_TERMS } = await import('../renderer/src/web/price-check/item-editor/price-catalyst.ts');
-const { GAME_TERMS } = await import('../renderer/src/web/background/game-terms.ts');
+const { GAME_TERMS, resolveGameMarkers } = await import('../renderer/src/web/background/game-terms.ts');
 const { lowerIsBetter } = await import('../renderer/src/web/price-check/trade/stat-extra.ts');
 const { emptySockets } = await import('../renderer/src/web/price-check/item-editor/empty-sockets.ts');
 const { augCategoryOf, AUG_CLASSES } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
@@ -303,6 +303,21 @@ test('catalisador: toda etiqueta tem nome nos dois idiomas, igual ao que o jogo 
   // Taken from real Portuguese items.
   const pt = ['Vida', 'Mana', 'Armadura', 'Evasão', 'Escudo de Energia', 'Físico', 'Fogo', 'Frio', 'Eletricidade', 'Caos', 'Ataque', 'Conjurador', 'Velocidade', 'Atributo', 'Lacaio'];
   assert.deepEqual(tags.map((x) => GAME_TERMS[TAG_TERMS[x]].pt), pt);
+});
+
+test('categoria no singular, também nas classes de plural irregular', () => {
+  const label = (cls) => createBasePlan(parseItem(`Item Class: ${cls}\nRarity: Rare\nX\nY\n--------\nItem Level: 80`)).categoryLabel;
+  assert.deepEqual(['Quarterstaves', 'Staves', 'Foci', 'Boots', 'Body Armours'].map(label), ['Quarterstaff', 'Staff', 'Focus', 'Boot', 'Body Armour']);
+});
+
+const texts = { 'pt-BR': (await import('../renderer/src/web/i18n/pt-BR.ts')).PT_BR, en: (await import('../renderer/src/web/i18n/en.ts')).EN };
+test('palavras do jogo nos filtros: seguem o idioma do jogo, com a palavra que ele escreve', () => {
+  const say = (key, game, ui) => resolveGameMarkers(texts[ui][key], game, ui, (n) => n);
+  for (const key of ['price.clean', 'price.corruptedAny']) {
+    for (const ui of ['pt-BR', 'en']) assert.deepEqual(['en', 'pt'].map((game) => say(key, game, ui).split(':')[0]), ['Corrupted', 'Corrompido'], `${key} ${ui}`);
+  }
+  // The copied item says "Encaixes: S S".
+  for (const ui of ['pt-BR', 'en']) assert.deepEqual(['en', 'pt'].map((game) => say('price.sockets', game, ui)), ['Sockets', 'Encaixes'], ui);
 });
 
 test('sem as listas do site: nenhuma linha reconhecida, todas em "não reconhecidas", sem erro', () => {

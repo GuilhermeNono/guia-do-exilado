@@ -171,6 +171,7 @@ export class ContentShellComponent implements OnInit {
   }
 
   protected go(id: string): void {
+    this.store.leave();
     // Back on the tab, the draft being written opens again.
     const editing = id === 'mine' && this.view() === 'list' && this.store.draft()?.body.kind === this.kind();
     this.store.setView(this.kind(), editing ? 'edit' : (id as SubmissionsView));
@@ -178,6 +179,7 @@ export class ContentShellComponent implements OnInit {
   }
 
   protected async refresh(): Promise<void> {
+    this.store.note.set(null);
     if (this.view() === 'list') await this.store.refreshList();
     else if (this.view() === 'queue') await this.store.loadQueue();
     else await this.store.load();

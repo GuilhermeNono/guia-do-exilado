@@ -52,11 +52,22 @@ export class AtlasBuildComponent {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const ro = new ResizeObserver(() => this.room.set(host.clientWidth <= TITLE_LOW ? 'low' : host.clientWidth <= NARROW ? 'narrow' : 'wide'));
     ro.observe(host);
-    inject(DestroyRef).onDestroy(() => ro.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      ro.disconnect();
+      this.store.search.set('');
+    });
   }
 
   protected stageTitle(st: AtlasStage, i: number): string {
     return `${this.store.stageName(st, i)} · ${this.i18n.t('atlas.summary.totalPts', { n: totalPointsOf(st) })}`;
+  }
+
+  protected pick(id: number, box: HTMLElement): void {
+    // Leaving the list drops what was pointed, and the tree lights up the node that is pointed when it is taken.
+    box.focus();
+    this.store.hoveredNodeId.set(id);
+    this.store.clickNode(id);
+    this.store.search.set('');
   }
 
   protected search(ev: Event): void {

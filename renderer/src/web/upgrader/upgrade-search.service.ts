@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TRADE_SEARCH_LINK_RE } from '../background/trade-site';
-import { bridge, type PobTraderSearchResult, type PobTraderSlotInfo, type TradeAuthState } from '../background/bridge';
+import { bridge, type PobTraderMetaData, type PobTraderSearchResult, type PobTraderSlotInfo, type TradeAuthState } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { PobService } from '../background/pob.service';
 import { slotLabel } from '../compare/compare-text';
@@ -232,7 +232,11 @@ export class UpgradeSearchService {
     if (!key || !loaded || this.incoming > 0 || key === this.store.lastMetaKey) return;
     this.store.lastMetaKey = key;
     this.store.result.set(null);
-    void this.loadMeta();
+    const known = this.store.metas.get(this.metaKey());
+    if (known) {
+      this.error.set('');
+      this.showMeta(known, key);
+    } else void this.loadMeta();
   }
 
   // An item sent from the game or from the comparison.
@@ -248,6 +252,11 @@ export class UpgradeSearchService {
     const p = this.pob.activeProfile();
     // The character keeps the same id and file when pasted again; only the date tells.
     return p ? `${p.id}:${this.store.pastedAt()}|${p.xmlPath}|${p.context}|${p.itemSetId ?? ''}|${p.treeSetId ?? ''}|${p.loadoutId ?? ''}|${p.skillId ?? ''}|${this.pob.weaponSet()}|${this.pob.weaponSkill()}` : '';
+  }
+
+  // Another PoB2 folder can have other stats for the same build.
+  private metaKey(): string {
+    return `${this.pob.pobConfig().pobPath}|${this.profileKey()}`;
   }
 
   private buildOpts() {
@@ -268,22 +277,8 @@ export class UpgradeSearchService {
         this.error.set(this.errorText(res));
         return;
       }
-      this.meta.set(res.data);
-      // Per build, not per item set/tree/loadout/skill: switching those keeps what the player typed.
-      const buildKey = forKey.split('|').slice(0, 2).join('|');
-      if (this.store.maxLevelFor !== buildKey) {
-        this.store.maxLevelFor = buildKey;
-        const lvl = res.data.build_meta?.level;
-        // Without a limit the search brings items the character cannot equip yet.
-        this.maxLevel.set(lvl && lvl > 0 ? lvl : null);
-      }
-      // The picked slot is gone (another character, a jewel socket no longer taken): back to the first one.
-      if (!this.activeSlot()) {
-        this.showSlot(FIRST_SLOT, null);
-        this.clearSlotChoices();
-      }
-      this.store.lastModsKey = '';
-      if (this.optionsUsed) void this.loadSlotMods();
+      this.store.metas.set(this.metaKey(), res.data);
+      this.showMeta(res.data, forKey);
     } catch (err) {
       if (forKey !== this.profileKey()) return;
       this.store.lastMetaKey = '';
@@ -291,6 +286,25 @@ export class UpgradeSearchService {
     } finally {
       this.store.loads.update((n) => n - 1);
     }
+  }
+
+  private showMeta(meta: PobTraderMetaData, forKey: string): void {
+    this.meta.set(meta);
+    // Per build, not per item set/tree/loadout/skill: switching those keeps what the player typed.
+    const buildKey = forKey.split('|').slice(0, 2).join('|');
+    if (this.store.maxLevelFor !== buildKey) {
+      this.store.maxLevelFor = buildKey;
+      const lvl = meta.build_meta?.level;
+      // Without a limit the search brings items the character cannot equip yet.
+      this.maxLevel.set(lvl && lvl > 0 ? lvl : null);
+    }
+    // The picked slot is gone (another character, a jewel socket no longer taken): back to the first one.
+    if (!this.activeSlot()) {
+      this.showSlot(FIRST_SLOT, null);
+      this.clearSlotChoices();
+    }
+    this.store.lastModsKey = '';
+    if (this.optionsUsed) void this.loadSlotMods();
   }
 
   private async loadSlotMods(): Promise<void> {

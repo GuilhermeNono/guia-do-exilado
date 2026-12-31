@@ -329,6 +329,10 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'Cada modificador pode ser marcado ou desmarcado, com valor mínimo e máximo. Use **Exata** para buscar itens com os mesmos valores do seu ou **Amplo** para ver itens um pouco mais fracos. Você também pode trocar a liga no topo da janela.',
       },
+      {
+        t: 'p',
+        text: 'Quer saber quanto custaria com um modificador que o seu item não tem? Clique em **Adicionar modificador**, no fim da lista, escolha um e clique em **Pesquisar**. No selo do tier você escolhe um valor maior ou menor.',
+      },
       { t: 'h', text: 'Conta do trade' },
       {
         t: 'p',

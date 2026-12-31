@@ -329,6 +329,10 @@ export const HELP_EN: HelpSection[] = [
         t: 'p',
         text: 'Each modifier can be checked or unchecked, with a minimum and maximum value. Use **Exact** to look for items with the same values as yours or **Broad** to see slightly weaker items. You can also switch the league at the top of the window.',
       },
+      {
+        t: 'p',
+        text: 'Want to know the price with a modifier your item does not have? Click **Add modifier** at the end of the list, pick one and click **Search**. The tier badge lets you choose a higher or lower value.',
+      },
       { t: 'h', text: 'Trade account' },
       {
         t: 'p',

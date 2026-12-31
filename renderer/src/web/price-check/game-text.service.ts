@@ -38,6 +38,7 @@ export class GameTextService {
   }
 
   filter(s: StatFilter): string {
+    if (s.textPt && this.pt()) return s.textPt;
     return s.kind === 'stat' ? this.stat(s.text, s.tradeId || undefined) : this.prop(s.text);
   }
 

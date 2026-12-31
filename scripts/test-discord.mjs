@@ -192,7 +192,7 @@ assert.match(DISCORD_APP_ID, /^\d{17,20}$/);
     stubs: { 'windowing/overlays.cjs': { overlayWindows: () => [] }, 'discord/discord-ipc.cjs': discord },
   });
   const main = { setZoomFactor() {} };
-  Object.assign(shared, { mainWin: { webContents: main, isDestroyed: () => false }, configStore: { write: () => true }, config: { discord: { presence: false } } });
+  Object.assign(shared, { mainWin: { webContents: main, isDestroyed: () => false }, configStore: { write: () => true, save: async () => true }, config: { discord: { presence: false } } });
   // Past the gap Discord asks for between two updates.
   const realNow = Date.now;
   let later = 0;

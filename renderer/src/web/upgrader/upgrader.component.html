@@ -30,8 +30,8 @@
     </nav>
     <ng-container [ngTemplateOutlet]="tools" />
     <div class="seg" role="group" [attr.aria-label]="'pob.presets.context' | t">
-      <button type="button" [class.on]="context() === 'MAP'" [attr.aria-pressed]="context() === 'MAP'" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'MAP' })">{{ 'pob.presets.map' | t }}</button>
-      <button type="button" [class.on]="context() === 'BOSS'" [attr.aria-pressed]="context() === 'BOSS'" [disabled]="pob.busy()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'BOSS' })">{{ 'pob.presets.boss' | t }}</button>
+      <button type="button" [class.on]="context() === 'MAP'" [attr.aria-pressed]="context() === 'MAP'" [disabled]="pob.busy() && !pob.loadedBuild()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'MAP' })">{{ 'pob.presets.map' | t }}</button>
+      <button type="button" [class.on]="context() === 'BOSS'" [attr.aria-pressed]="context() === 'BOSS'" [disabled]="pob.busy() && !pob.loadedBuild()" [appBusy]="pob.busy()" (click)="pob.updatePreset({ context: 'BOSS' })">{{ 'pob.presets.boss' | t }}</button>
     </div>
   </div>
 
@@ -46,7 +46,7 @@
         <header>
           <h3>{{ 'upg.gear' | t }}</h3>
           @if (gear.weaponSets().length) {
-            <app-weapon-sets [attr.aria-label]="'weapons.label' | t" [sets]="gear.weaponSets()" [value]="pob.weaponSetInUse()" [disabled]="pob.busy()" (valueChange)="pob.useWeaponSet($event)" />
+            <app-weapon-sets [attr.aria-label]="'weapons.label' | t" [sets]="gear.weaponSets()" [value]="pob.weaponSetInUse()" [disabled]="!pob.loadedBuild()" (valueChange)="pob.useWeaponSet($event)" />
           } @else {
             <small>{{ 'upg.gear.hint' | t }}</small>
           }

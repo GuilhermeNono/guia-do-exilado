@@ -36,6 +36,7 @@ class PobWorker {
     this.proc = null;
     this._alive = false;
     this.reqId = 0;
+    this.presetSeq = 0;
     this.stderrTail = [];
     this.pending = new Map();
     this.queue = Promise.resolve();
@@ -346,7 +347,9 @@ class PobWorker {
     if (opts.loadout !== undefined) params.loadout = opts.loadout;
     if (opts.skill !== undefined) params.skill = opts.skill;
     if (opts.weaponSet !== undefined) params.weapon_set = opts.weaponSet;
-    return this.request('set_preset', params);
+    // Only the newest choice is worked out: the ones clicked on the way would hold it back.
+    const seq = ++this.presetSeq;
+    return this.request('set_preset', params, undefined, () => seq === this.presetSeq);
   }
 
   damageSkills(opts = {}) {

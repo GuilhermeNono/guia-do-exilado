@@ -13,7 +13,7 @@ export function applyRange(plan: PricePlan, percent: number): PricePlan {
   const pct = Math.min(percent, plan.maxRange ?? percent);
   const unique = plan.rarity === 'Unique';
   const stats = plan.stats.map((s) => {
-    if (s.value === null || s.option !== undefined || isCount(s)) return s;
+    if (s.added || s.value === null || s.option !== undefined || isCount(s)) return s;
     if (isSeed(s)) return { ...s, min: null, max: null };
     const b = s.lo !== undefined && s.hi !== undefined ? { lo: s.lo, hi: s.hi } : null;
     if (s.kind === 'prop' && !b && s.propKey && DECIMAL_PROPS.has(s.propKey))

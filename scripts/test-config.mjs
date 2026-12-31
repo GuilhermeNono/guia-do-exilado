@@ -829,7 +829,9 @@ const ipc = requireMain('app/ipc.cjs', {
 });
 const shared = require('../main/src/app/shared.cjs');
 const writes = [];
-shared.configStore = { write: (c) => (writes.push(structuredClone(c)), true) };
+const how = [];
+const kept = (name) => (c) => (how.push(name), writes.push(structuredClone(c)), true);
+shared.configStore = { write: kept('write'), save: kept('save') };
 ipc.registerAppIpc();
 const setCfg = handlers.get('config:set');
 const sender = {};
@@ -852,6 +854,10 @@ same(handlers.get('config:get')(), before, 'ipc: config:get devolve a config atu
   same(shared.config.layouts.pos, { x: 1, y: 2 }, 'ipc: posição dos layouts preservada');
   same(shared.config.layouts.pinned, true, 'ipc: layouts fixado preservado');
   same(writes.at(-1), shared.config, 'ipc: grava o que ficou valendo');
+  shared.quitting = true;
+  await setCfg({ sender }, structuredClone(shared.config));
+  shared.quitting = false;
+  same(how, ['save', 'write'], 'ipc: a gravação não segura os cliques, e só com o app fechando ela é feita na hora');
   ok(!calls.some(([m, f]) => m === 'shortcuts/hotkeys.cjs' && f === 'registerHotkeys'), 'ipc: atalhos iguais não registram de novo');
 }
 {

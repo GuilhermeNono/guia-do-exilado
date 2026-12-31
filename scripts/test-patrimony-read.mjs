@@ -140,7 +140,7 @@ site.stash[ME].push(...Array.from({ length: 27 }, (_, i) => ['Divine Orb', 1, `A
     if (kind !== 'anúncios') throw fail({ status: 429, retry: 45 });
   };
   const busy = await update(31);
-  same([busy.error, busy.retry, total(busy.data), site.asked.length], ['O site pediu para esperar 45 s.', 45, 33, 2], 'site pediu para esperar: para na primeira busca e a leitura anterior fica');
+  same([busy.error, busy.retry, total(busy.data), site.asked.length], ['Limite do site de trade: espere 45 s.', 45, 33, 2], 'site pediu para esperar: para na primeira busca e a leitura anterior fica');
   site.before = () => {
     throw fail({ status: 401, authExpired: true });
   };

@@ -104,6 +104,12 @@ test('visibleItems: aba aberta mostra tudo dela, sem preço no fim, mesmo fora d
   assert.deepEqual(names(v.visibleItems(ITEMS, ['Venda'], { ...ALL, tab: 'Venda' })), ['Glacier Coil']);
 });
 
+test('visibleItems: o tipo filtra dentro da aba aberta', () => {
+  assert.deepEqual(names(v.visibleItems(ITEMS, [], { ...ALL, tab: 'Essências', kind: 'Essences' })), ['Essence of Abrasion']);
+  assert.deepEqual(names(v.visibleItems(ITEMS, ['Essências'], { ...ALL, tab: 'Essências', kind: v.UNPRICED })), ['Storm Bite']);
+  assert.deepEqual(names(v.visibleItems(ITEMS, [], { ...ALL, tab: 'Essências', kind: 'Currency' })), []);
+});
+
 test('visibleItems: tipo e sem preço', () => {
   assert.deepEqual(names(v.visibleItems(ITEMS, [], { ...ALL, kind: 'Essences' })), ['Essence of Abrasion']);
   assert.deepEqual(names(v.visibleItems(ITEMS, [], { ...ALL, kind: v.UNPRICED })), ['Glacier Coil', 'Storm Bite']);

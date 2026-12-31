@@ -112,7 +112,9 @@ function registerAppIpc() {
 
     const oldHud = hudSize();
     shared.config = next;
-    shared.configStore.write(shared.config);
+    // Waiting for the disk here holds the clicks of every window; only while the app closes nothing may be left for later.
+    if (shared.quitting) shared.configStore.write(shared.config);
+    else void shared.configStore.save(shared.config);
     if (prev?.ui?.lang !== shared.config?.ui?.lang) trayMenu.applyLang();
     if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) void logSession.startWatcher();
     const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow', 'whiteboard', 'rewardsScan'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);

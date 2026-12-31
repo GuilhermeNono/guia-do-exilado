@@ -38,6 +38,8 @@ export class PobUpgradeStore {
   maxLevelFor = '';
   lastModsKey = '';
 
+  // Slots already read, by the choices they are of: going back to them does not wait for PoB2.
+  readonly metas = new Map<string, PobTraderMetaData>();
   readonly meta = signal<PobTraderMetaData | null>(null);
   readonly slotMods = signal<PobTraderSlotMod[]>([]);
   // Reads of the slots under way.
@@ -104,6 +106,7 @@ export class PobUpgradeStore {
         this.maxLevelFor = '';
         this.lastModsKey = '';
         for (const s of [this.tempBaselineRaw, this.tempBaselineLabel, this.itemNotice, this.detectedNotice]) s.set('');
+        this.metas.clear();
         this.meta.set(null);
         this.maxLevel.set(null);
         this.slotMods.set([]);

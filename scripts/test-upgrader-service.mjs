@@ -214,6 +214,13 @@ for (const [lang, where] of [['pt-BR', 'Configurações → Preço'], ['en', 'Se
   const back = calls('searchUpgrades').at(-1);
   same([back.slotName, back.weaponSet, back.skill], ['Weapon 1', 0, ''], 'voltar às Armas 1 busca como antes');
 
+  const reads = calls('getMeta').length;
+  await s.pob.useWeaponSet(2);
+  await update();
+  same([s.activeSlot()?.slot_name, s.loadingMeta(), calls('getMeta').length - reads], ['Weapon 1 Swap', false, 0], 'voltar a armas já vistas mostra as peças delas na hora, sem perguntar ao PoB2');
+  await s.pob.useWeaponSet(1);
+  await update();
+
   // From My character: the slot clicked, with the weapons on screen there.
   const from = async (slot, set) => {
     UpgraderGearService.prototype.open.call({ search: s, pob: s.pob }, slot, set);

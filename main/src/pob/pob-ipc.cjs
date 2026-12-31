@@ -114,6 +114,7 @@ async function searchAndEvaluate(o, gen, emit) {
       queryId: found.queryId,
       total: found.total,
       fetchedCount: found.fetchedCount,
+      partial: !!found.partial,
       league,
       fullTradeUrl: gen.fullTradeUrl || '',
       usedAnonymousFallback: !!found.usedAnonymousFallback,

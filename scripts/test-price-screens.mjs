@@ -48,6 +48,7 @@ const parts = {
   './num-field.component': 'NumFieldComponent',
   './action-bar/action-bar.component': 'ActionBarComponent',
   './filters/stat-list.component': 'StatListComponent',
+  './filters/add-mod.component': 'AddModComponent',
   './header/item-title.component': 'ItemTitleComponent',
   './header/price-topbar.component': 'PriceTopbarComponent',
   './item-editor/augment-editor.component': 'AugmentEditorComponent',
@@ -152,6 +153,42 @@ const openItemWindow = async (language) => {
   t.same(chips(), ['ilvl', 'quality', 'sockets'], 'apagar o número para digitar outro também não');
   await state.start(item('breach-ring.txt'));
   t.same(chips(), ['ilvl'], 'o item seguinte mostra só os filtros dele');
+}
+
+// ---------- Modifiers the player adds to the search ----------
+{
+  start('en');
+  const state = inject(PriceCheckState);
+  const added = () => state.plan().stats.filter((s) => s.added).map((s) => s.key);
+  const rarity = () => state.plan().filters.rarity.value;
+  const mod = (key) => ({ key, kind: 'stat', tradeId: 'explicit.' + key, tag: 'explicit', text: key, value: 1, enabled: true, min: 1, max: null, added: { gen: 1, steps: [], any: { en: '', pt: '' } } });
+  await state.start(item('obliterator-bow.txt'));
+  const before = state.plan().stats.length;
+  t.same([state.canAdd(), added(), state.dirty()], [true, [], false], 'arco: dá para adicionar modificador e nada vem adicionado');
+  state.addMod(mod('a'));
+  state.addMod(mod('b'));
+  t.same([added(), state.plan().stats.length - before, state.dirty()], [['a', 'b'], 2, true], 'entram no fim da lista e a pesquisa espera o clique');
+  state.rebuild('base');
+  t.same(added(), ['a', 'b'], 'trocar o tipo de busca não tira o que o jogador adicionou');
+  const [a] = state.plan().stats.filter((s) => s.added);
+  state.changeMod(a, { ...a, min: 5 });
+  t.same(state.plan().stats.filter((s) => s.added).map((s) => s.min), [5, 1], 'trocar o tier muda só o mod dele');
+  state.removeMod(state.plan().stats.find((s) => s.key === 'a'));
+  t.same(added(), ['b'], 'o x tira só o mod dele');
+  await state.start(item('obliterator-bow.txt').replace('Rarity: Rare', 'Rarity: Magic'));
+  t.same([added(), rarity()], [[], 'magic'], 'o item seguinte começa sem nada adicionado');
+  state.addMod(mod('a'));
+  t.same(rarity(), 'nonunique', 'item mágico: adicionar um mod deixa de pedir só mágicos');
+  state.rebuild('pseudo');
+  t.same(rarity(), 'nonunique', 'e continua assim ao refazer os filtros');
+  state.removeMod(state.plan().stats.find((s) => s.added));
+  t.same(rarity(), 'magic', 'tirar o último volta para a raridade do item');
+  state.setFilter('rarity', { enabled: true, value: 'any' });
+  state.rarityPicked.set(true);
+  state.addMod(mod('a'));
+  t.same(rarity(), 'any', 'a raridade que o jogador escolheu fica');
+  state.removeMod(state.plan().stats.find((s) => s.added));
+  t.same(rarity(), 'any', 'também depois de tirar o mod');
 }
 
 // ---------- Typing in a number field ----------

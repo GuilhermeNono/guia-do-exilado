@@ -263,17 +263,67 @@ function open(choices, lang = 'pt-BR') {
   await Promise.all([click, pob.loadActiveProfile()]);
   same([sets.splice(0), pob.weaponSetInUse()], [[0, 0, 1], 1], 'abrir o Upgrader num item das Armas 1 numa build que usa as Armas 2: fica nas Armas 1');
   await pob.useWeaponSet(2);
-  same([sets.splice(0), pob.weaponSet()], [[0], 0], 'e voltar às armas da build usa a habilidade salva nela');
+  same([sets.splice(0), pob.weaponSet(), pob.loadedBuild().build.build.weapon_set], [[], 0, 2], 'e voltar às armas da build mostra os números dela, já prontos');
+  await pob.useWeaponSet(1);
+  same([sets.splice(0), pob.weaponSetInUse(), pob.busy()], [[], 1, false], 'armas já vistas voltam na hora, sem pedir de novo ao PoB2');
+  await pob.useWeaponSet(2);
+
+  // The player goes back before PoB2 answers.
+  const late = Promise.withResolvers();
+  bridge.pob.setPreset = async (o) => (await late.promise, answer(2)(o));
+  const third = pob.useWeaponSet(3);
+  const midway = [pob.weaponSetInUse(), pob.busy()];
+  await pob.useWeaponSet(2);
+  const backAt = [pob.weaponSetInUse(), pob.loadedBuild().build.build.weapon_set, pob.busy()];
+  late.resolve();
+  await third;
+  same([midway, backAt, pob.weaponSetInUse(), pob.loadedBuild().build.build.weapon_set], [[3, true], [2, 2, false], 2, 2], 'voltar às armas de antes não espera o cálculo, e a resposta atrasada não entra na tela');
+  bridge.pob.setPreset = answer(2);
+  await pob.useWeaponSet(3);
+  same([sets.splice(0), pob.weaponSetInUse()], [[3], 3], 'mas ela fica guardada para quando o jogador voltar');
+  await pob.useWeaponSet(2);
+  pob.measured.clear();
   pob.weaponSkill.set('');
   bridge.pob.setPreset = async () => ({ ok: false, code: 'ENGINE', error: 'x' });
   await pob.useWeaponSet(1);
   same([pob.weaponSet(), pob.weaponSetInUse(), !!pob.error()], [0, 2, true], 'o PoB2 não trocou: a tela continua nas armas dos números que mostra');
   bridge.pob.setPreset = answer(2);
   await pob.useWeaponSet(1);
-  pob.weaponSkill.set('sk');
+  await pob.chooseSkill('sk');
+  pob.measured.clear();
   bridge.pob.setPreset = async () => ({ ok: false, code: 'ENGINE', error: 'x' });
   await pob.useWeaponSet(2);
   same([pob.weaponSet(), pob.weaponSkill()], [1, 'sk'], 'e a habilidade escolhida volta junto');
+
+  // Quick clicks with PoB2 closed for being idle: the choice before the last one is still opening the build.
+  const shows = (o) => ({ ok: true, data: { of: `${o.context}${o.weaponSet}`, build: { build: { weapon_set: o.weaponSet || 2 } }, presets: { loadouts: [] } } });
+  bridge.pob.loadBuild = bridge.pob.setPreset = async (o) => shows(o);
+  await pob.useWeaponSet(2);
+  await pob.loadActiveProfile();
+  const slow = Promise.withResolvers();
+  bridge.pob.setPreset = async () => ({ ok: false, code: 'NO_BUILD_LOADED', error: 'x' });
+  bridge.pob.loadBuild = async (o) => (await slow.promise, shows(o));
+  const boss = pob.updatePreset({ context: 'BOSS' });
+  await new Promise((r) => setTimeout(r));
+  const opened = pob.loadedBuild();
+  await pob.updatePreset({ context: 'MAP' });
+  const now = [pob.loadedBuild().of, pob.busy(), pob.loadedBuild() !== opened];
+  slow.resolve();
+  await boss;
+  same([now, pob.loadedBuild().of, pob.activeProfile().context, pob.busy()], [['MAP0', false, true], 'MAP0', 'MAP', false], 'Chefe e logo Mapa com o PoB2 parado: ficam os números de Mapa, e o item comparado é medido de novo');
+  bridge.pob.loadBuild = async () => ({ ok: false, code: 'ENGINE', error: 'x' });
+  await pob.useWeaponSet(1);
+  same([pob.weaponSetInUse(), pob.loadedBuild().of], [2, 'MAP0'], 'se o PoB2 nem abre, a tela volta para as armas dos números que mostra');
+
+  // A comparison that ends first must not say that the numbers are ready.
+  const slower = Promise.withResolvers();
+  bridge.pob.setPreset = async (o) => (await slower.promise, shows(o));
+  const bossAgain = pob.updatePreset({ context: 'BOSS' });
+  await pob.evaluateText('item');
+  const during = pob.busy();
+  slower.resolve();
+  await bossAgain;
+  same([during, pob.busy(), pob.loadedBuild().of], [true, false, 'BOSS0'], 'comparar um item enquanto troca para Chefe: a espera só acaba com os números de Chefe');
   Object.assign(bridge.pob, { loadBuild, setPreset });
 }
 

@@ -129,17 +129,19 @@
             <div class="tx" [class.off]="x.status === 'paused'">
               <b class="nm">{{ x.name || x.league }}</b>
               <span class="sub">
-                @if (x.status === 'live') {
+                @if (held(x); as t) {
+                  {{ 'live.held' | t: { t } }}
+                } @else if (x.status === 'live') {
                   {{ clock(left(x.expiresAt)) }}
                 } @else {
                   {{ statusKey(x) | t }}
                 }
-                @if (x.found) {
+                @if (x.found && !held(x)) {
                   · {{ 'live.foundN' | t: { n: x.found } }}
                 }
               </span>
             </div>
-            @if (x.maxPrice; as m) {
+            @if (held(x) ? null : x.maxPrice; as m) {
               <span class="pr" [title]="m.text ?? ''">
                 <small class="up">{{ 'live.upTo' | t }}</small>
                 {{ amount(m.amount) }}

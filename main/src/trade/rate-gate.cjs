@@ -9,6 +9,9 @@ const PAST_MAX = 2000;
 // A request this recent may still be on its way, not yet counted by the site.
 const FLYING_MS = 15_000;
 const SAVE_MS = 5000;
+// Live search and stash readings leave this part of every rule of 5 min or more for the price check.
+const SHARED_S = 300;
+const PLAYER_SHARE = 0.2;
 
 // A time ahead of now (the computer's clock went back) no longer says anything.
 const inWindow = (t, seconds, now) => t <= now && now - t < seconds * 1000;
@@ -25,6 +28,7 @@ function waitText(seconds) {
 class RateGate {
   constructor(rules) {
     this.first = rules;
+    this.known = new Map(); // the site's rules by login (signed in or out), so a new start does not have to learn them by breaking one
     this.past = []; // when each request of this app went out, for a rule that shows up later
     this.signed = null;
     this.blockedUntil = 0;
@@ -33,13 +37,15 @@ class RateGate {
 
   // The server corrects the rules on every response.
   reset() {
-    this.rules = this.first.map((r) => ({ max: r.max, period: r.period, hits: this.pastHits(r.period) }));
+    this.rules = (this.known.get(this.signed) ?? this.first).map(({ key, max, period }) => ({ key, max, period, hits: this.pastHits(period) }));
   }
 
   // The site has other limits for whoever is signed in: a full one must not hold the first request of the other.
   as(signed) {
-    if (this.signed !== null && this.signed !== signed) this.reset();
+    if (this.signed === signed) return;
+    const changed = this.signed !== null || this.known.has(signed);
     this.signed = signed;
+    if (changed) this.reset();
   }
 
   pastHits(period, now = Date.now()) {
@@ -59,13 +65,24 @@ class RateGate {
 
   // Same answer as waitMs() without touching any list.
   peekMs(now = Date.now(), reserve = 0) {
-    let wait = Math.max(0, this.blockedUntil - now);
+    return this.holding(now, reserve).wait;
+  }
+
+  // The wait and the rule behind it (null = the site itself said how long).
+  holding(now = Date.now(), reserve = 0) {
+    let held = { wait: Math.max(0, this.blockedUntil - now), rule: null };
     for (const r of this.rules) {
-      const max = Math.max(1, r.max - Math.max(0, reserve | 0));
+      const max = Math.max(1, r.max - this.kept(r, reserve | 0));
       const live = r.hits.filter((t) => inWindow(t, r.period, now));
-      if (live.length >= max) wait = Math.max(wait, live[live.length - max] + r.period * 1000 - now);
+      const wait = live.length >= max ? live[live.length - max] + r.period * 1000 - now : 0;
+      if (wait > held.wait) held = { wait, rule: r };
     }
-    return wait;
+    return held;
+  }
+
+  kept(r, reserve) {
+    if (reserve <= 0) return 0;
+    return r.period >= SHARED_S ? Math.max(reserve, Math.ceil(r.max * PLAYER_SHARE)) : reserve;
   }
 
   record() {
@@ -99,7 +116,9 @@ class RateGate {
         if (restricted > 0) this.blockedUntil = Math.max(this.blockedUntil, now + restricted * 1000);
       });
     }
-    if (next.length) this.rules = next;
+    if (!next.length) return;
+    this.rules = next;
+    this.known.set(this.signed, next.map(({ key, max, period }) => ({ key, max, period })));
   }
 
   // The server also counts other programs on the same network, but not when: in a long window they are spread over the time not seen.
@@ -122,7 +141,10 @@ class RateGate {
 }
 
 const isTime = (t, now) => Number.isFinite(t) && t <= now && now - t < PAST_MS;
-const isLong = (r) => typeof r?.key === 'string' && Number.isInteger(r.max) && r.max > 0 && Number.isInteger(r.period) && r.period >= LONG_S && r.period * 1000 <= PAST_MS;
+const isRule = (r) => typeof r?.key === 'string' && Number.isInteger(r.max) && r.max > 0 && Number.isInteger(r.period) && r.period > 0 && r.period * 1000 <= PAST_MS;
+const isLong = (r) => isRule(r) && r.period >= LONG_S;
+const RULES_MAX = 20;
+const cleanRules = (list) => (Array.isArray(list) ? list.filter(isRule).slice(0, RULES_MAX).map(({ key, max, period }) => ({ key, max, period })) : []);
 
 // Only times and limits: without them, opening the app again would lose the count.
 class SavedLimits {
@@ -142,7 +164,13 @@ class SavedLimits {
       gate.past = s.past.filter((t) => isTime(t, now)).slice(-PAST_MAX);
       gate.signed = typeof s.signed === 'boolean' ? s.signed : null;
       if (Number.isFinite(s.blockedUntil) && s.blockedUntil - now < PAST_MS) gate.blockedUntil = s.blockedUntil;
+      for (const [name, signed] of [['in', true], ['out', false]]) {
+        const rules = cleanRules(s.known?.[name]);
+        if (rules.length) gate.known.set(signed, rules);
+      }
       gate.reset();
+      // The saved ones also have what other programs spent.
+      gate.rules = gate.rules.filter((r) => !isLong(r));
       gate.rules.push(...s.long.filter(isLong).map(({ key, max, period, hits }) => ({ key, max, period, hits: Array.isArray(hits) ? hits.filter((t) => isTime(t, now)).slice(-PAST_MAX) : [] })));
     }
   }
@@ -164,8 +192,8 @@ class SavedLimits {
 
   data() {
     const long = (g) => g.rules.filter((r) => r.period >= LONG_S && r.key).map(({ key, max, period, hits }) => ({ key, max, period, hits: hits.map(Math.round) }));
-    return Object.fromEntries(Object.entries(this.gates).filter(([, g]) => g.past.length).map(([name, g]) => [name, { past: g.past, long: long(g), signed: g.signed, blockedUntil: g.blockedUntil }]));
+    return Object.fromEntries(Object.entries(this.gates).filter(([, g]) => g.past.length).map(([name, g]) => [name, { past: g.past, long: long(g), known: { in: g.known.get(true), out: g.known.get(false) }, signed: g.signed, blockedUntil: g.blockedUntil }]));
   }
 }
 
-module.exports = { RateGate, SavedLimits, waitText };
+module.exports = { LONG_S, RateGate, SavedLimits, waitText };

@@ -85,6 +85,8 @@ function showTip(anchor, item, rowTop, zoom) {
   if (!priceTip.shown) {
     priceTip.shown = true;
     shared.priceTipWin.showInactive();
+    // Shown again, it keeps its old place, and the backdrop may have come over it.
+    shared.priceTipWin.moveTop();
   }
 }
 

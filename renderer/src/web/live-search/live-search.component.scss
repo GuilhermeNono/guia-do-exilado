@@ -177,6 +177,9 @@
     gap: 4px;
     white-space: nowrap;
   }
+  .wrap {
+    white-space: normal;
+  }
 }
 
 .pick {
@@ -242,6 +245,7 @@
 
 .sr[data-status='connecting'],
 .sr[data-status='retrying'],
+.sr.held,
 .sr.ending {
   .dt {
     background: var(--warn);

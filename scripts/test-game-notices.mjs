@@ -160,7 +160,7 @@ let castles = [];
   same(texts(one), [['Anúncio novo · Arco novo', 'Grim Reach Warmonger Bow · 5 divine']], 'busca ao vivo: fora do jogo o anúncio novo vira aviso');
   same(texts(await push(2, 3)).map(([title]) => title), ['2 anúncios novos · Arco novo'], 'busca ao vivo: vários de uma vez dão um aviso só');
   same(await opens(one[0]), ['app', '#/ferramentas?tab=live'], 'busca ao vivo: clicar no aviso abre a aba Busca ao vivo');
-  ok(reserves.length > 0 && reserves.every((r) => r >= 2), `busca ao vivo: deixa vagas do site para o Ctrl+D (${reserves})`);
+  ok(reserves.length > 0 && reserves.every((r) => r >= 1), `busca ao vivo: deixa vaga do site para o Ctrl+D (${reserves})`);
   desk.front = 'game';
   same([texts(await push(4)), card.rows, card.shown], [[], 4, 1], 'busca ao vivo: dentro do jogo aparece o card, sem aviso do Windows');
 
@@ -173,6 +173,25 @@ let castles = [];
   desk.front = 'game';
   await pass(RUN_MS - WARN_MS);
   same([texts(newNotices()), card.warnings, card.shown], [[], 1, 2], 'busca ao vivo: dentro do jogo a pausa avisa no card');
+
+  // The site stops the searches: one notice, and the same item found by two searches is shown once.
+  desk.front = 'browser';
+  await ask('live:add-link', `${SITE}/trade/search/poe2/Standard/efgh5678`, 'Arco velho');
+  socket.onopen();
+  same(texts(await push(4)), [], 'busca ao vivo: o anúncio que outra busca já mostrou não avisa de novo');
+  const refuse = (status) => (shared.trade.fetchListings = async () => Promise.reject(Object.assign(new Error('x'), { status })));
+  refuse(429);
+  await push(9);
+  await pass(2000);
+  same(texts(newNotices()), [], 'busca ao vivo: um limite do site só faz esperar');
+  for (const n of [10, 11]) {
+    await pass(6000);
+    await push(n);
+  }
+  await pass(2000);
+  const stopped = newNotices();
+  same(texts(stopped), [['Busca ao vivo parou · Arco velho', 'O limite do site de trade acabou. Espere um pouco e ligue de novo.']], 'busca ao vivo: avisa quando o limite do site para a busca');
+  same(await opens(stopped[0]), ['app', '#/ferramentas?tab=live'], 'busca ao vivo: clicar no aviso abre a aba para ligar de novo');
   live.stopTradeLive();
 }
 

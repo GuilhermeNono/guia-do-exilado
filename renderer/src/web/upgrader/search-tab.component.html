@@ -19,6 +19,9 @@
     } @else if (r.usedAnonymousFallback) {
       <small class="warn">{{ (r.isWeapon ? 'pob.up.r.anonWeapon' : 'pob.up.r.anonOther') | t }}</small>
     }
+    @if (r.partial) {
+      <small class="warn">{{ 'pob.up.r.partial' | t }}</small>
+    }
     <div class="tools">
       @if (r.modWeights.length) {
         <button type="button" class="link-btn" [attr.aria-expanded]="weightsOpen()" (click)="weightsOpen.set(!weightsOpen())">{{ 'pob.up.r.weights' | t: { n: r.modWeights.length } }}</button>

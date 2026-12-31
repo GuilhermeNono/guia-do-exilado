@@ -41,7 +41,12 @@ export class PobService implements OnDestroy {
   readonly validation = signal<PobValidationData | null>(null);
   readonly loadedBuild = signal<PobLoadBuildData | null>(null);
   readonly presets = signal<PobPresetsData | null>(null);
-  readonly busy = signal(false);
+  // Each kind of work ends on its own: one that finishes must not say the others did.
+  private readonly reading = signal(0);
+  private readonly loading = signal(false);
+  private readonly applying = signal(false);
+  private readonly evaluating = signal(false);
+  readonly busy = computed(() => this.reading() > 0 || this.loading() || this.applying() || this.evaluating());
   // The folder dialog is open: only its button waits.
   readonly picking = signal(false);
   // Weapon set the Upgrader calculates with (0 = the one the build uses) and the skill picked for it. Never saved, and the in-game comparison does not follow it.
@@ -50,7 +55,11 @@ export class PobService implements OnDestroy {
   // Asked for before the build opened: only a loaded build tells which set is its own.
   private askedSet = 0;
   // Set the build itself uses, known once it is loaded.
-  private ownWeaponSet = 1;
+  private readonly ownWeaponSet = signal(1);
+  // Choice the numbers on screen are of: back to it when PoB2 fails on another.
+  private shownWeapons = { set: 0, skill: '' };
+  // Numbers already worked out for this character, by the choices they are of: going back to them does not wait for PoB2.
+  private readonly measured = new Map<string, PobLoadBuildData>();
   readonly error = signal('');
   readonly errorCode = signal('');
   readonly errorDetail = signal('');
@@ -115,7 +124,7 @@ export class PobService implements OnDestroy {
 
   async discover(autoSelect = true): Promise<PobDiscoveryData | null> {
     if (!bridge.isElectron) return null;
-    this.busy.set(true);
+    this.reading.update((n) => n + 1);
     this.clearError();
     try {
       const res = await bridge.pob.discover(this.pobConfig().pobPath);
@@ -137,7 +146,7 @@ export class PobService implements OnDestroy {
       }
       return res.data;
     } finally {
-      this.busy.set(false);
+      this.reading.update((n) => n - 1);
     }
   }
 
@@ -148,7 +157,7 @@ export class PobService implements OnDestroy {
       this.validation.set(null);
       return null;
     }
-    this.busy.set(true);
+    this.reading.update((n) => n + 1);
     this.clearError();
     try {
       const res = await bridge.pob.validate(target);
@@ -165,7 +174,7 @@ export class PobService implements OnDestroy {
       }
       return res.data;
     } finally {
-      this.busy.set(false);
+      this.reading.update((n) => n - 1);
     }
   }
 
@@ -236,7 +245,7 @@ export class PobService implements OnDestroy {
   }
 
   private async saveCharacter(read: () => Promise<CharacterImportResult>, sourceUrl: string): Promise<CharacterImportResult> {
-    this.busy.set(true);
+    this.reading.update((n) => n + 1);
     let res: CharacterImportResult;
     try {
       res = await read();
@@ -259,7 +268,7 @@ export class PobService implements OnDestroy {
         character: { profileId: CHARACTER_PROFILE_ID, pastedAt: Date.now(), level, className, ascendancy, sourceUrl },
       }));
     } finally {
-      this.busy.set(false);
+      this.reading.update((n) => n - 1);
     }
     // The old character's numbers never stay next to the new one's items.
     this.ownWeapons();
@@ -370,7 +379,7 @@ export class PobService implements OnDestroy {
   }
 
   // Weapon set the numbers on screen are of.
-  readonly weaponSetInUse = computed(() => this.weaponSet() || this.loadedBuild()?.build?.build?.weapon_set || 1);
+  readonly weaponSetInUse = computed(() => this.weaponSet() || (this.loadedBuild() ? this.ownWeaponSet() : 1));
 
   // Weapons on screen that no skill of the build deals damage with: PoB2 has nothing to measure them by.
   readonly weaponsUnused = computed(() => !!this.weaponSet() && this.loadedBuild()?.build?.weapon_set_unused === true);
@@ -378,7 +387,8 @@ export class PobService implements OnDestroy {
   private showBuild(data: PobLoadBuildData): void {
     this.loadedBuild.set(data);
     this.presets.set(data.presets);
-    if (!this.weaponSet()) this.ownWeaponSet = data.build?.build?.weapon_set ?? 1;
+    this.shownWeapons = { set: this.weaponSet(), skill: this.weaponSkill() };
+    if (!this.weaponSet()) this.ownWeaponSet.set(data.build?.build?.weapon_set ?? 1);
   }
 
   private ownWeapons(): void {
@@ -388,7 +398,7 @@ export class PobService implements OnDestroy {
   }
 
   isOwnWeaponSet(set: number): boolean {
-    return !!this.loadedBuild() && set === this.ownWeaponSet;
+    return !!this.loadedBuild() && set === this.ownWeaponSet();
   }
 
   async useWeaponSet(set: number): Promise<void> {
@@ -398,14 +408,9 @@ export class PobService implements OnDestroy {
       return;
     }
     if (set === this.weaponSetInUse()) return;
-    const before = { set: this.weaponSet(), skill: this.weaponSkill() };
-    const asked = set === this.ownWeaponSet ? 0 : set;
-    this.weaponSet.set(asked);
+    this.weaponSet.set(set === this.ownWeaponSet() ? 0 : set);
     this.weaponSkill.set('');
-    if ((await this.applyPreset()) || this.weaponSet() !== asked) return;
-    // The numbers on screen are still of the weapons before.
-    this.weaponSet.set(before.set);
-    this.weaponSkill.set(before.skill);
+    await this.applyPreset();
   }
 
   async chooseSkill(id: string): Promise<void> {
@@ -420,15 +425,17 @@ export class PobService implements OnDestroy {
     const prof = this.activeProfile();
     const seq = ++this.loadSeq;
     if (!prof || !prof.xmlPath) {
-      this.busy.set(false);
+      this.loading.set(false);
       this.loadedBuild.set(null);
       this.presets.set(null);
       return false;
     }
-    this.busy.set(true);
+    this.loading.set(true);
     this.clearError();
     try {
-      const res = await bridge.pob.loadBuild(this.buildOpts(prof));
+      const opts = this.buildOpts(prof);
+      const key = this.choicesKey(opts);
+      const res = await bridge.pob.loadBuild(opts);
       // A build chosen meanwhile has its own load: this older answer is dropped.
       if (seq !== this.loadSeq) return false;
       // The build was updated without the chosen loadout: it opens as it was saved, and the message says so.
@@ -442,13 +449,17 @@ export class PobService implements OnDestroy {
         this.setErr(res);
         return false;
       }
+      this.measured.clear();
+      this.measured.set(key, res.data);
+      // Map/Boss or the weapons changed while it opened: the newer choice brings its own numbers.
+      if (key !== this.choicesKey(this.buildOpts(this.activeProfile()))) return false;
       this.showBuild(res.data);
       const asked = this.askedSet;
       this.askedSet = 0;
       if (asked) await this.useWeaponSet(asked);
       return true;
     } finally {
-      if (seq === this.loadSeq) this.busy.set(false);
+      if (seq === this.loadSeq) this.loading.set(false);
     }
   }
 
@@ -470,29 +481,54 @@ export class PobService implements OnDestroy {
     return this.applyPreset({ ...prof, ...patch });
   }
 
+  // The character keeps the same file when pasted again; only the date tells.
+  private choicesKey(opts: ReturnType<PobService['buildOpts']>): string {
+    return JSON.stringify([this.cfg.config().character?.pastedAt ?? 0, opts]);
+  }
+
+  private presetSeq = 0;
+
   private async applyPreset(now = this.activeProfile()): Promise<boolean> {
     if (!bridge.isElectron) return this.loadActiveProfile();
-    this.busy.set(true);
+    const seq = ++this.presetSeq;
+    this.applying.set(true);
     this.clearError();
     try {
       if (!this.loadedBuild()) {
         return await this.loadActiveProfile();
       }
-      const { context, itemSet, treeSet, loadout, skill, weaponSet } = this.buildOpts(now);
+      const opts = this.buildOpts(now);
+      const key = this.choicesKey(opts);
+      const known = this.measured.get(key);
+      if (known) {
+        // An engine still opening has the choice before this one.
+        this.loadSeq++;
+        this.loading.set(false);
+        // A new object: an item compared meanwhile is compared again with this choice.
+        this.showBuild({ ...known });
+        return true;
+      }
+      const { context, itemSet, treeSet, loadout, skill, weaponSet } = opts;
       const res = await bridge.pob.setPreset({ context, itemSet, treeSet, loadout, skill, weaponSet });
+      if (res.ok && key === this.choicesKey(opts)) this.measured.set(key, res.data);
+      // Another choice was made meanwhile: these numbers are not of what is on screen.
+      if (seq !== this.presetSeq || key !== this.choicesKey(this.buildOpts(this.activeProfile()))) return false;
       if (!res.ok) {
-        if (res.code === 'NO_BUILD_LOADED') {
-          return await this.loadActiveProfile();
+        // Loading takes a missing loadout out of the saved choices.
+        if (res.code === 'NO_BUILD_LOADED' || res.code === 'LOADOUT_NOT_FOUND') {
+          if (await this.loadActiveProfile()) return true;
+        } else this.setErr(res);
+        // The numbers on screen are still of the weapons before.
+        if (seq === this.presetSeq) {
+          this.weaponSet.set(this.shownWeapons.set);
+          this.weaponSkill.set(this.shownWeapons.skill);
         }
-        // Loading takes the missing loadout out of the saved choices.
-        if (res.code === 'LOADOUT_NOT_FOUND') return await this.loadActiveProfile();
-        this.setErr(res);
         return false;
       }
       this.showBuild(res.data);
       return true;
     } finally {
-      this.busy.set(false);
+      if (seq === this.presetSeq) this.applying.set(false);
     }
   }
 
@@ -506,7 +542,7 @@ export class PobService implements OnDestroy {
     }
     const seq = ++this.evalSeq;
     const current = () => seq === this.evalSeq && wanted();
-    this.busy.set(true);
+    this.evaluating.set(true);
     this.clearError();
     try {
       // PoB2 only reads English.
@@ -530,7 +566,7 @@ export class PobService implements OnDestroy {
       return res;
     } finally {
       // A newer item is still being measured.
-      if (seq === this.evalSeq) this.busy.set(false);
+      if (seq === this.evalSeq) this.evaluating.set(false);
     }
   }
 

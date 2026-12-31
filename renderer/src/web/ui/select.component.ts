@@ -7,6 +7,9 @@ export interface SelectOption {
   value: string | number;
   label: string;
   image?: string;
+  // Value on the right of the row, with its picture.
+  note?: string;
+  noteImage?: string;
 }
 
 // Gap kept from the window edge.
@@ -32,6 +35,9 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
         <img class="img" [src]="img" alt="" />
       }
       <span #lbl class="lbl" [title]="cut() ? (current()?.label ?? placeholder()) : ''" (mouseenter)="cut.set(lbl.scrollWidth > lbl.clientWidth)">{{ current()?.label ?? placeholder() }}</span>
+      @if (current()?.note; as n) {
+        <span class="note">{{ n }}@if (current()?.noteImage; as src) {<img [src]="src" alt="" />}</span>
+      }
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     @if (open()) {
@@ -48,7 +54,9 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
                 }
                 <span class="txt">{{ o.label }}</span>
               </span>
-              @if (o.value === value()) {
+              @if (o.note) {
+                <span class="note">{{ o.note }}@if (o.noteImage) {<img [src]="o.noteImage" alt="" />}</span>
+              } @else if (o.value === value()) {
                 <svg class="tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
               }
             </li>
@@ -250,6 +258,21 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .note {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 4px;
+      color: var(--copper-2);
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      img {
+        width: 16px;
+        height: 16px;
+        object-fit: contain;
+      }
+    }
     .tick {
       flex: none;
       color: var(--copper-2);
@@ -270,6 +293,7 @@ export class SelectComponent {
   readonly label = input('');
   // Name of the filter inside the button ("Classe Todas").
   readonly prefix = input('');
+  readonly maxHeight = input(320);
   readonly valueChange = output<string | number>();
 
   protected readonly open = signal(false);
@@ -308,14 +332,14 @@ export class SelectComponent {
     const bar = document.querySelector('.statusbar')?.getBoundingClientRect().height ?? 0;
     const below = window.innerHeight - bar - r.bottom - 12;
     const above = r.top - 12;
-    const wantH = Math.min(320, this.sorted().length * 38 + 14 + (this.searchable() ? 53 : 0));
+    const wantH = Math.min(this.maxHeight(), this.sorted().length * 38 + 14 + (this.searchable() ? 53 : 0));
     const flip = below < wantH && above > below;
     this.pos.set({
       top: flip ? null : r.bottom + 6,
       bottom: flip ? window.innerHeight - r.top + 6 : null,
       left: r.left,
       width: r.width,
-      maxH: Math.max(120, Math.min(320, flip ? above : below)),
+      maxH: Math.max(120, Math.min(this.maxHeight(), flip ? above : below)),
     });
     this.query.set('');
     const idx = this.sorted().findIndex((o) => o.value === this.value());

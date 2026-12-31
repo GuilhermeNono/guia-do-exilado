@@ -59,13 +59,19 @@ class RateGate {
 
   // Same answer as waitMs() without touching any list.
   peekMs(now = Date.now(), reserve = 0) {
-    let wait = Math.max(0, this.blockedUntil - now);
+    return this.holding(now, reserve).wait;
+  }
+
+  // The wait and the rule behind it (null = the site itself said how long).
+  holding(now = Date.now(), reserve = 0) {
+    let held = { wait: Math.max(0, this.blockedUntil - now), rule: null };
     for (const r of this.rules) {
       const max = Math.max(1, r.max - Math.max(0, reserve | 0));
       const live = r.hits.filter((t) => inWindow(t, r.period, now));
-      if (live.length >= max) wait = Math.max(wait, live[live.length - max] + r.period * 1000 - now);
+      const wait = live.length >= max ? live[live.length - max] + r.period * 1000 - now : 0;
+      if (wait > held.wait) held = { wait, rule: r };
     }
-    return wait;
+    return held;
   }
 
   record() {
@@ -168,4 +174,4 @@ class SavedLimits {
   }
 }
 
-module.exports = { RateGate, SavedLimits, waitText };
+module.exports = { LONG_S, RateGate, SavedLimits, waitText };

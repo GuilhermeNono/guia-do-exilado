@@ -162,8 +162,15 @@ function toggleLivePanel() {
   openLive({ auto: false, ding: false }).catch((err) => dlog('busca ao vivo: lista falhou', { msg: err.message }));
 }
 
+// With a search on, the window is ready before the first listing: making it then took half a second.
+function warmLive() {
+  if (shared.liveWin || shared.config?.live?.card === false) return;
+  if (readPayload()?.searches.some((s) => s.status !== 'paused')) createLiveWindow();
+}
+
 // Called on every focus poll: the card hides with the game and comes back with it.
 function setLiveGameFocus(focused) {
+  if (focused) warmLive();
   if (!focused && liveState.visible) {
     liveState.visible = false;
     liveState.awayHidden = true;

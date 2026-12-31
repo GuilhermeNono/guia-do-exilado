@@ -160,7 +160,7 @@ let castles = [];
   same(texts(one), [['Anúncio novo · Arco novo', 'Grim Reach Warmonger Bow · 5 divine']], 'busca ao vivo: fora do jogo o anúncio novo vira aviso');
   same(texts(await push(2, 3)).map(([title]) => title), ['2 anúncios novos · Arco novo'], 'busca ao vivo: vários de uma vez dão um aviso só');
   same(await opens(one[0]), ['app', '#/ferramentas?tab=live'], 'busca ao vivo: clicar no aviso abre a aba Busca ao vivo');
-  ok(reserves.length > 0 && reserves.every((r) => r >= 2), `busca ao vivo: deixa vagas do site para o Ctrl+D (${reserves})`);
+  ok(reserves.length > 0 && reserves.every((r) => r >= 1), `busca ao vivo: deixa vaga do site para o Ctrl+D (${reserves})`);
   desk.front = 'game';
   same([texts(await push(4)), card.rows, card.shown], [[], 4, 1], 'busca ao vivo: dentro do jogo aparece o card, sem aviso do Windows');
 

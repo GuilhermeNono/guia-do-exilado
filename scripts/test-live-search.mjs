@@ -511,5 +511,32 @@ await test('depois de fechar o app nada grava lista vazia nem liga busca', async
   assert.equal(sockets.length, 1);
 });
 
+await test('card sobre o jogo: a janela fica pronta antes do primeiro anúncio, só com busca ligada', async () => {
+  const { requireMain } = await import('./fixtures/test-harness.mjs');
+  const run = (searches, card = true) => {
+    const made = [];
+    class BrowserWindow {
+      constructor() {
+        made.push(this);
+        this.webContents = { on: () => undefined };
+      }
+      setAlwaysOnTop() {}
+      loadURL() {}
+      on() {}
+    }
+    const shared = { config: { live: { card } }, liveWin: null };
+    const w = requireMain('windowing/live-window.cjs', { electron: { BrowserWindow, ipcMain: { on: () => undefined } }, stubs: { 'app/shared.cjs': shared, 'app/win32.cjs': { foregroundInfo: () => ({ poeFocused: true }) }, 'windowing/overlay-resize.cjs': { createCardResize: () => ({}) }, 'windowing/overlay-drag.cjs': { createWindowDrag: () => ({}), unpin: () => undefined } } });
+    w.registerLiveWindowIpc({ onClose: () => undefined, payload: () => ({ searches, rows: [], warnings: [] }) });
+    w.setLiveGameFocus(false);
+    const away = made.length;
+    w.setLiveGameFocus(true);
+    w.setLiveGameFocus(true);
+    return [away, made.length, w.isLiveOpen()];
+  };
+  assert.deepEqual(run([{ status: 'paused' }, { status: 'connected' }]), [0, 1, false], 'uma janela só, e escondida');
+  assert.deepEqual(run([{ status: 'paused' }]), [0, 0, false], 'buscas desligadas');
+  assert.deepEqual(run([{ status: 'connected' }], false), [0, 0, false], 'card desligado nas configurações');
+});
+
 console.log(errors ? `\n${errors} de ${checked} teste(s) falharam.` : `busca ao vivo: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

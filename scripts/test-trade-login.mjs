@@ -1,6 +1,7 @@
 // Usage: npm run test:trade-login
 // The trade site account: signing in, staying signed in, a session the site refuses and signing out, and what the price check shows
 // right after. The real trade client against a fake site and a fake browser.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -44,6 +45,9 @@ async function answer(url, cookie) {
   const listing = { price: { amount: 1, currency: 'divine' }, ...(signed ? { hideout_token: 'convite-do-vendedor-1' } : {}) };
   return new Response(JSON.stringify(isSearch ? { id: 'q1', total: 1, result: ['aa'] } : { result: [{ id: 'aa', item: { name: 'Astramentis' }, listing }] }));
 }
+// A new folder each run: the app keeps the searches it made, and an old run would use up the limit.
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-trade-login-'));
+process.on('exit', () => fs.rmSync(profile, { recursive: true, force: true }));
 // The cookies on the disk: they outlive the app, except the ones with no expiry. `sealed`: written with encryption on.
 let disk = [];
 const inSite = (c, url) => new URL(url).hostname.endsWith(c.domain.replace(/^\./, ''));
@@ -109,7 +113,7 @@ function openApp(lang = 'pt-BR') {
   handlers = {};
   player = new Session();
   const electron = {
-    app: { getPath: () => path.join(os.tmpdir(), 'gde-trade-login') },
+    app: { getPath: () => profile },
     net: {},
     ipcMain: { handle: (channel, fn) => (handlers[channel] = fn), on() {} },
     session: { fromPartition: () => player },

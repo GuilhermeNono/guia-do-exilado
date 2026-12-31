@@ -66,7 +66,7 @@ function errorResult(err) {
       : code === 'cancelled'
         ? tr('Leitura cancelada.', 'Reading cancelled.')
         : code === 'wait'
-          ? tr(`O site pediu para esperar ${waitText(err.retry)}.`, `The site asked to wait ${waitText(err.retry)}.`)
+          ? tr(`Limite do site de trade: espere ${waitText(err.retry)}.`, `Trade site limit: wait ${waitText(err.retry)}.`)
           : code === 'prices'
             ? tr('Preços indisponíveis agora; tente de novo.', 'Prices are unavailable right now; try again.')
             : code === 'login' && err?.authExpired

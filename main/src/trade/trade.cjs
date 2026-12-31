@@ -11,14 +11,17 @@ const site = require('./trade-site.cjs');
 const { tokenExp } = require('./hideout-token.cjs');
 const { pricesInDivine } = require('./ninja-divine.cjs');
 const { RateGate, SavedLimits, waitText } = require('./rate-gate.cjs');
+const { limitText, siteWaitText } = require('./limit-text.cjs');
 
 const API = site.API;
 const { siteDataFull, siteDataLang } = site;
 const NINJA = 'https://poe.ninja';
 const ALLOWED_HOSTS = new Set([site.SITE_HOST, site.LEGACY_HOST, 'poe.ninja']);
 const MAX_WAIT_MS = 1500;
-// Live search: a batch that cannot go out soon is dropped, never queued. The price check shares the same limit: two slots stay free for its first pages.
-const LIVE_LIMITS = { maxWaitMs: 3000, reserve: 2 };
+// The price check's second page waits for the live search instead of leaving half of the list out.
+const PAGE_WAIT_MS = 6000;
+// Live search: its listings go out at once, as on the site; one slot stays free for the price check. The site's shortest window has 5 s: one wait is enough to not lose a listing.
+const LIVE_LIMITS = { maxWaitMs: 6000, reserve: 1 };
 const REQUEST_TIMEOUT_MS = 15000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 // Memory only: checked every 4 min, downloaded again after 31 min, only for what was used in the last 20 min.
@@ -153,10 +156,10 @@ class TradeClient {
   async precheck(gates) {
     const signed = await this.hasLogin();
     for (const name of gates) this.gates[name].as(signed);
-    const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs()));
-    if (wait < MAX_WAIT_MS) return;
-    const s = Math.ceil(wait / 1000);
-    throw new TradeError(tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
+    const [held] = gates.map((gate) => ({ gate, ...this.gates[gate].holding() })).sort((a, b) => b.wait - a.wait);
+    if (held.wait < MAX_WAIT_MS) return;
+    const s = Math.ceil(held.wait / 1000);
+    throw new TradeError(limitText(held.rule, s, { gate: held.gate, signed }), { retry: s });
   }
 
   // False while the site or the search limit is blocked: the login check is skipped (last state kept), never queued.
@@ -185,7 +188,7 @@ class TradeClient {
     const hostWait = (this.hostBlockedUntil.get(host) || 0) - Date.now();
     if (hostWait > 0) {
       const s = Math.ceil(hostWait / 1000);
-      throw new TradeError(tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
+      throw new TradeError(siteWaitText(s, host), { retry: s });
     }
     // Login first: a signed-out request never uses up a rate slot.
     const signed = !forceAnonymous && host === site.SITE_HOST && (await this.hasLogin());
@@ -198,7 +201,7 @@ class TradeClient {
       for (let wait = g.waitMs(reserve); wait > 0; wait = g.waitMs(reserve)) {
         if (waited + wait > maxWaitMs) {
           const s = Math.ceil(wait / 1000);
-          throw new TradeError(gate === 'travel' ? tr(`Aguarde ${waitText(s)} e tente de novo.`, `Wait ${waitText(s)} and try again.`) : tr(`Aguarde ${waitText(s)} para pesquisar de novo.`, `Wait ${waitText(s)} before searching again.`), { retry: s });
+          throw new TradeError(limitText(g.holding(Date.now(), reserve).rule, s, { gate, signed }), { retry: s });
         }
         await sleep(wait, signal);
         waited += wait;
@@ -238,7 +241,7 @@ class TradeClient {
       const retry = Number(res.headers.get('retry-after')) || 10;
       if (g) g.blockedUntil = Math.max(g.blockedUntil, Date.now() + retry * 1000);
       else this.hostBlockedUntil.set(host, Date.now() + retry * 1000);
-      throw new TradeError(gate === 'travel' ? tr(`Aguarde ${waitText(retry)} e tente de novo.`, `Wait ${waitText(retry)} and try again.`) : tr(`Limite de pesquisas atingido. Aguarde ${waitText(retry)}.`, `Search limit reached. Wait ${waitText(retry)}.`), { retry, status: 429 });
+      throw new TradeError(siteWaitText(retry, host), { retry, status: 429 });
     }
     let text = '';
     try {
@@ -434,7 +437,7 @@ class TradeClient {
     if (hit) return hit;
     const j = await this.httpOrAnonymous(`${API}/fetch/${ids.join(',')}?query=${queryId}&realm=poe2`, {
       gate: 'fetch',
-      maxWaitMs: opts.maxWaitMs ?? MAX_WAIT_MS,
+      maxWaitMs: opts.maxWaitMs ?? PAGE_WAIT_MS,
       forceAnonymous: !!opts.forceAnonymous,
       reserve: opts.reserve || 0,
       signal: opts.signal,
@@ -463,7 +466,7 @@ class TradeClient {
       const s = Math.ceil(wait / 1000);
       throw new TradeError(tr(`Aguarde ${waitText(s)} e tente de novo.`, `Wait ${waitText(s)} and try again.`), { retry: s });
     }
-    const rows = await this.fetchListings([String(id)], String(queryId), { noCache: true, anonRetry: false });
+    const rows = await this.fetchListings([String(id)], String(queryId), { noCache: true, anonRetry: false, maxWaitMs: MAX_WAIT_MS });
     const row = rows.find((r) => r.id === id);
     if (!row?.listing || row.gone) throw new TradeError(tr('Este item já foi vendido ou saiu da venda.', 'This item was already sold or is no longer for sale.'), { code: 'sold' });
     const fresh = row.listing.hideout_token;

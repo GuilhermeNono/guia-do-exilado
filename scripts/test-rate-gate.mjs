@@ -316,13 +316,30 @@ await test('reserva: muitas buscas ao vivo não tiram a lista do price check', a
   const c = Object.create(TradeClient.prototype);
   c.hostBlockedUntil = new Map();
   c.hasLogin = async () => true;
-  c.gates = { fetch: new RateGate([{ max: 12, period: 4 }, { max: 16, period: 12 }]) };
+  c.gates = { fetch: new RateGate([{ max: 6, period: 10 }]) };
   // The two ways live search reads a new listing.
   const live = [() => c.fetchLiveBatch('a'.repeat(16), 'q1'), () => c.fetchListings(['ab12'], 'q1', LIVE_LIMITS)];
   c.cache = new Map();
-  fill(c.gates.fetch, 10);
-  for (const read of live) await assert.rejects(read(), (err) => err.retry === 4);
-  assert.equal(c.gates.fetch.waitMs(), 0, 'as duas primeiras páginas do price check saem na hora');
+  fill(c.gates.fetch, 4);
+  assert.equal(c.gates.fetch.waitMs(LIVE_LIMITS.reserve), 0, 'o quinto anúncio da busca ao vivo sai na hora');
+  fill(c.gates.fetch, 1);
+  for (const read of live) await assert.rejects(read(), (err) => err.retry === 10);
+  assert.equal(c.gates.fetch.waitMs(), 0, 'a primeira página do price check sai na hora');
+});
+
+await test('price check: a segunda página espera a busca ao vivo; o clique de viagem não', async () => {
+  const c = fakeClient();
+  c.spentTokens = new Set(['usado']);
+  c.gates.travel = new RateGate([{ max: 1, period: 5 }]);
+  const waits = [];
+  c.httpOrAnonymous = async (url, init) => {
+    waits.push(init.maxWaitMs);
+    return { result: [{ id: 'ab12', listing: { hideout_token: 'novo' } }] };
+  };
+  await c.fetchListings(['ab12'], 'q1');
+  await c.freshHideoutToken('usado', { id: 'ab12', queryId: 'q1' });
+  assert.ok(waits[0] >= 5000, 'a janela mais curta do site tem 5 s');
+  assert.equal(waits[1], 1500);
 });
 
 await test('gemas do Remnant: a busca pelo app deixa duas vagas, o price check não', async () => {
@@ -433,6 +450,47 @@ await test('checagem de login tem limite próprio e respeita bloqueio do site', 
   assert.equal(c.beginAuthCheck(), true, 'liberado');
   c.endAuthCheck({ status: 429, headers: new Headers({ 'retry-after': '30' }) });
   assert.ok(c.gates.auth.blockedUntil >= clock + 30_000);
+});
+
+await test('aviso do limite: diz se foi o site que mandou esperar ou se as pesquisas acabaram', async () => {
+  Date.now = () => clock;
+  const { setLang, getLang } = require('../main/src/app/lang.cjs');
+  const before = getLang();
+  const said = async (lang, signed, setup) => {
+    setLang(lang);
+    const c = Object.create(TradeClient.prototype);
+    c.hostBlockedUntil = new Map();
+    c.hasLogin = async () => signed;
+    c.gates = { search: new RateGate([{ max: 5, period: 10 }]) };
+    c.gates.search.as(signed);
+    setup(c.gates.search);
+    const [err, before] = [await c.http('https://pathofexile2.com/api/trade/search/poe2/L', { gate: 'search' }).then(() => null, (e) => e), await c.precheck(['search']).then(() => null, (e) => e)];
+    assert.equal(before?.message, err?.message, 'a barreira antes da busca diz o mesmo');
+    return err?.message;
+  };
+  const headers = (rule, state) => new Headers({ 'x-rate-limit-rules': 'Ip', 'x-rate-limit-ip': rule, 'x-rate-limit-ip-state': state });
+  const short = (g) => fill(g, 5);
+  const byTheSite = (g) => g.sync(headers('60:300:1800', '61:300:1800'));
+  const usedUp = (g) => {
+    fill(g, 1);
+    g.sync(headers('300:21600:3600', '300:21600:0'));
+  };
+  assert.equal(await said('pt-BR', true, short), 'Aguarde 10 s para pesquisar de novo.');
+  assert.equal(await said('en', true, short), 'Wait 10 s before searching again.');
+  assert.equal(await said('pt-BR', true, byTheSite), 'O site de trade pediu para esperar 30 min.');
+  assert.equal(await said('en', true, byTheSite), 'The trade site asked to wait 30 min.');
+  assert.match(await said('pt-BR', true, usedUp), /^O site de trade aceita 300 pesquisas a cada 6 h por internet, e elas acabaram\. Volta em cerca de \d+ min\.$|^O site de trade aceita 300 pesquisas a cada 6 h por internet, e elas acabaram\. Volta em cerca de \d+ s\.$/);
+  assert.match(await said('pt-BR', false, usedUp), /Com a conta do trade conectada, o limite é maior\.$/);
+  assert.match(await said('en', false, usedUp), /^The trade site allows 300 searches every 6 h per internet connection, and they ran out\. Back in about .+\. Signed in to the trade site, the limit is higher\.$/);
+  setLang('pt-BR');
+  const almost = new RateGate([]);
+  almost.rules = [{ key: 'ip|300:21601', max: 300, period: 21601, hits: Array(298).fill(clock) }];
+  const { limitText } = require('../main/src/trade/limit-text.cjs');
+  assert.match(limitText(almost.holding(clock, 2).rule, 60, { gate: 'search', signed: true }), /^Aguarde/, 'com duas sobrando não diz que acabaram');
+  const c = Object.create(TradeClient.prototype);
+  c.hostBlockedUntil = new Map([['poe.ninja', clock + 20_000]]);
+  await assert.rejects(c.http('https://poe.ninja/x'), { message: 'O poe.ninja pediu para esperar 20 s.' });
+  setLang(before);
 });
 
 await test('busca ao vivo espera 429 do site, da busca e das páginas', async () => {

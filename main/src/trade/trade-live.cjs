@@ -379,6 +379,7 @@ class LiveSearches {
   }
 
   async fetchBatch(s, ids, token) {
+    const arrived = this.now();
     let listings;
     try {
       listings = await this.fetchNew(s, ids ? { ids } : { token });
@@ -399,6 +400,7 @@ class LiveSearches {
     s.found += fresh.length;
     this.changed();
     this.onFound(s.id, fresh);
+    this.log('busca ao vivo: anúncio mostrado', { itens: fresh.length, ms: this.now() - arrived });
   }
 
   // Blocked, rate limited or erroring: the search stops instead of asking again on every push.

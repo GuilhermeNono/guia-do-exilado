@@ -35,7 +35,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     @if (open()) {
-      <div class="panel" [style.top.px]="pos().top" [style.bottom.px]="pos().bottom" [style.left.px]="pos().left" [style.min-width.px]="pos().width" [style.max-height.px]="pos().maxH">
+      <div class="panel" (click)="$event.preventDefault()" [style.top.px]="pos().top" [style.bottom.px]="pos().bottom" [style.left.px]="pos().left" [style.min-width.px]="pos().width" [style.max-height.px]="pos().maxH">
         @if (searchable()) {
           <div class="srch"><input type="text" [value]="query()" [placeholder]="'select.search' | t" (input)="onQuery($any($event.target).value)" (keydown)="onKey($event)" [attr.aria-controls]="uid + '-list'" [attr.aria-activedescendant]="shown().length ? uid + '-' + active() : null" /></div>
         }
@@ -294,6 +294,7 @@ export class SelectComponent {
   // A filter button is read with its choice.
   protected readonly named = computed(() => (this.prefix() ? `${this.prefix()}: ${this.current()?.label ?? this.placeholder()}` : this.label() || null));
 
+  // Inside a <label>, a click on an option would also click the button and open the list again: the panel stops it.
   protected toggle(): void {
     if (this.open()) this.close();
     else this.openPanel();

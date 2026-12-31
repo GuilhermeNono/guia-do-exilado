@@ -3,10 +3,12 @@ import { DataService } from '../background/data.service';
 import { I18n } from '../i18n/i18n';
 import { parseItem } from '../../parser/item-parser';
 import { CraftDataService, type Reveal } from './craft-data.service';
-import { craftProps, rolledImplicits } from './craft-stats';
+import { craftProps, itemRuneLines, rolledImplicits } from './craft-stats';
+import { isOneWide } from '../ui/socket-art';
 import { canImport, importCandidates, importItem } from './craft-import';
+import { shownImplicits, shownMod } from './craft-quality';
 import { isPobItem, openPobItem, type Opened } from './pob-item';
-import { CURRENCIES, FLUXES, alloyMaterials, apply, boneMaterials, catalystMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, isNarrow, isSmall, liquidMaterials, markMaterials, modText, rareCap, reforge, rollsRing, sacrificeMaterial, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
+import { CURRENCIES, FLUXES, alloyMaterials, apply, boneMaterials, catalystMaterials, dataFor, defaultSockets, essenceMaterials, essenceType, isSmall, liquidMaterials, markMaterials, rareCap, reforge, rollsRing, sacrificeMaterial, sideMax, socketMaterials, tierMap, tierOf, whyNot, withRingMods } from './craft-engine';
 import type { ApplyResult, CraftClassData, CraftItem, CraftMod, Material, Omen } from './craft-types';
 
 export interface Step {
@@ -174,7 +176,7 @@ export class CraftState {
     const lang = this.lang();
     const toView = (m: CraftMod): ModView => ({
       uid: m.uid,
-      text: m.mark ? this.markText(m) : modText(m, lang),
+      text: m.mark ? this.markText(it, m) : shownMod(it, m, lang),
       tier: tierOf(tm, m.row),
       name: m.row.name ? m.row.name[lang] : '',
       fractured: m.fractured,
@@ -188,6 +190,7 @@ export class CraftState {
     const maxPre = sideMax(it, 1);
     const maxSuf = sideMax(it, 2);
     const base = lang === 'pt' ? it.base.pt : it.base.name;
+    const column = it.sockets === 1 || isOneWide(it.base.name);
     const name = it.rarity === 'magic' ? [pre[0]?.name, base, suf[0]?.name].filter(Boolean).join(' ') : base;
     return {
       name,
@@ -197,8 +200,10 @@ export class CraftState {
       props: craftProps(it, lang).filter((p) => !/Movement Speed/i.test(p)),
       req: (lang === 'pt' && it.base.ptReq) || it.base.req,
       implicit: this.implicitLines(it),
-      enchants: (it.enchants ?? []).map((m) => modText(m, lang)),
-      quality: !it.quality?.value ? '' : it.quality.kind ? this.i18n.t('craft.quality.of', { kind: this.i18n.t('craft.kind.' + it.quality.kind), n: it.quality.value }) : this.i18n.t('craft.quality', { n: it.quality.value }),
+      enchants: (it.enchants ?? []).map((m) => shownMod(it, m, lang)),
+      quality: it.quality?.value && !it.quality.kind ? this.i18n.t('craft.quality', { n: it.quality.value }) : '',
+      catalyst: it.quality?.value && it.quality.kind ? this.i18n.t('craft.quality.of', { kind: this.i18n.t('craft.kind.' + it.quality.kind), n: it.quality.value }) : '',
+      runes: itemRuneLines(it, lang),
       marked: it.mods.some((m) => m.mark),
       destroyed: !!it.destroyed,
       locked: it.lock !== undefined,
@@ -211,19 +216,20 @@ export class CraftState {
       ilvl: it.ilvl,
       corrupted: !!it.corrupted,
       sanctified: !!it.sanctified,
-      narrow: isNarrow(this.data()!),
+      column,
+      socketRows: column ? it.sockets : Math.ceil(it.sockets / 2),
       small: isSmall(this.data()!),
       sockets: Array.from({ length: it.sockets }, (_, i) => ({ i, rune: it.socketed[i] ?? null })),
     };
   });
 
-  private markText(m: CraftMod): string {
+  private markText(it: CraftItem, m: CraftMod): string {
     const from = m.mark?.from;
-    return from ? this.i18n.t('craft.mark.up', { mod: modText(from, this.lang()) }) : this.i18n.t('craft.mark', { name: this.shown(m.mark!.name) });
+    return from ? this.i18n.t('craft.mark.up', { mod: shownMod(it, from, this.lang()) }) : this.i18n.t('craft.mark', { name: this.shown(m.mark!.name) });
   }
 
   private implicitLines(it: CraftItem): string[] {
-    return rolledImplicits(it, this.lang() === 'pt' ? it.base.ptImplicit : it.base.implicit).filter((l) => !/hidden/i.test(l));
+    return shownImplicits(it, rolledImplicits(it, this.lang() === 'pt' ? it.base.ptImplicit : it.base.implicit)).filter((l) => !/hidden/i.test(l));
   }
 
   // With Hinekora's Lock the result of the currency in hand is already decided.
@@ -240,17 +246,17 @@ export class CraftState {
   // `values` spells out the rolls the card doesn't show yet.
   resultText(m: Material, r: Extract<ApplyResult, { ok: true }>, values = false): string {
     const lang = this.lang();
-    if (m.action === 'mark') return this.i18n.t('craft.marked', { mod: r.removed.map((x) => modText(x, lang)).join(', ') });
+    if (m.action === 'mark') return this.i18n.t('craft.marked', { mod: r.removed.map((x) => shownMod(r.item, x, lang)).join(', ') });
     const parts: string[] = [];
-    for (const x of r.removed) parts.push(this.i18n.t('craft.removed', { mod: x.mark ? this.shown(x.mark.name) : modText(x, lang) }));
-    for (const x of r.added) parts.push(x.unrevealed ? this.i18n.t('craft.addedUnrevealed') : this.i18n.t(r.item.enchants?.includes(x) ? 'craft.enchant' : 'craft.added', { mod: modText(x, lang) }));
+    for (const x of r.removed) parts.push(this.i18n.t('craft.removed', { mod: x.mark ? this.shown(x.mark.name) : shownMod(r.item, x, lang) }));
+    for (const x of r.added) parts.push(x.unrevealed ? this.i18n.t('craft.addedUnrevealed') : this.i18n.t(r.item.enchants?.includes(x) ? 'craft.enchant' : 'craft.added', { mod: shownMod(r.item, x, lang) }));
     if (r.outcome === 'special') parts.push(this.i18n.t('craft.vaal.special', { what: r.item.quality && !r.item.quality.kind ? this.i18n.t('craft.quality', { n: r.item.quality.value }) : this.i18n.t('craft.vaal.socket') }));
     else if (r.outcome === 'nothing' || r.outcome === 'values' || r.outcome === 'destroyed') parts.push(this.i18n.t('craft.vaal.' + r.outcome));
     else if (r.rerolled) parts.push(this.i18n.t('craft.rerolled'));
     if (m.action === 'catalyst' && r.item.quality) parts.push(this.i18n.t('craft.quality.of', { kind: this.i18n.t('craft.kind.' + r.item.quality.kind), n: r.item.quality.value }));
     if (values && r.item.implicitVals && m.action === 'divine') parts.push(...this.implicitLines(r.item));
-    if (values && r.rerolled) parts.push(...r.item.mods.filter((x) => !x.unrevealed && !x.mark).map((x) => modText(x, lang)));
-    if (m.action === 'fracture') parts.push(this.i18n.t('craft.fracturedMsg', { mod: r.item.mods.filter((x) => x.fractured).map((x) => modText(x, lang)).join('') }));
+    if (values && r.rerolled) parts.push(...r.item.mods.filter((x) => !x.unrevealed && !x.mark).map((x) => shownMod(r.item, x, lang)));
+    if (m.action === 'fracture') parts.push(this.i18n.t('craft.fracturedMsg', { mod: r.item.mods.filter((x) => x.fractured).map((x) => shownMod(r.item, x, lang)).join('') }));
     if (m.action === 'socket' && m.socket) parts.push(lang === 'pt' && m.socket.pt ? m.socket.pt : m.socket.en);
     return parts.join(' · ');
   }
@@ -267,7 +273,7 @@ export class CraftState {
     this.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.used(), label: 'reforge' }]);
     this.item.set(r.item);
     this.flashUids(new Set(r.added.map((m) => m.uid)));
-    this.say([this.i18n.t('craft.reforged'), ...r.added.map((m) => this.i18n.t('craft.added', { mod: modText(m, this.lang()) }))].join(' · '), 'ok');
+    this.say([this.i18n.t('craft.reforged'), ...r.added.map((m) => this.i18n.t('craft.added', { mod: shownMod(r.item, m, this.lang()) }))].join(' · '), 'ok');
   }
 
   restored = false;
@@ -412,6 +418,14 @@ export class CraftState {
 
   lordName(l: string): string {
     return l ? l.charAt(0).toUpperCase() + l.slice(1) : '';
+  }
+
+  // Its own step in the history: undoing the step before it must not take the quality away.
+  setQuality(quality: CraftItem['quality']): void {
+    const it = this.item();
+    if (!it || (it.quality?.value === quality?.value && it.quality?.kind === quality?.kind)) return;
+    this.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.used(), label: 'quality' }]);
+    this.item.set({ ...it, quality });
   }
 
   undo(): void {

@@ -26,8 +26,8 @@ import { UpgraderGearService } from './upgrader-gear.service';
     button {
       width: 56px;
       height: 62px;
-      // Small enough for three sockets one above the other.
-      --cell: 34px;
+      // A quarter of the height: the tallest items take four squares.
+      --socket-square: 15px;
     }
   `,
 })

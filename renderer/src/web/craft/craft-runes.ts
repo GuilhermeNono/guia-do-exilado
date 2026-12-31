@@ -8,7 +8,32 @@ const EFFECT = /(\d+)% increased effect of Socketed (?:Augment )?(?:Items|Augmen
 export const augmentFactor = (lines: readonly string[]): number => 1 + lines.reduce((n, l) => n + Number(EFFECT.exec(l)?.[1] ?? 0), 0) / 100;
 
 // The game drops the fraction.
-export const boosted = (line: string, factor: number): string => (factor === 1 ? line : line.replace(NUMBER, (n) => String(Math.trunc(Number(n) * factor + 1e-6))));
+export const boosted = (line: string, factor: number): string => (factor === 1 ? line : line.replace(NUMBER, (n) => {
+  const places = n.includes('.') ? 100 : 1;
+  return String(Math.trunc(Number(n) * factor * places + 1e-6) / places);
+}));
+
+export interface RuneLine {
+  name: string;
+  count: number;
+  text: string;
+}
+
+const numbersIn = (text: string): string[] => text.match(NUMBER) ?? [];
+// "Adds 4 to 6" adds up; "+1 per 10 Ward" and "Convert 100%" do not.
+const addsUp = (line: string): boolean => !/^Convert /.test(line) && (numbersIn(line).length < 2 || /^\D*\d+ to \d+\D*$/.test(line));
+
+// What the augments give, for the card: equal ones are one line with the sum, as on the item in the game.
+export function runeLines(socketed: readonly CraftSocket[], factor: number, lang: 'en' | 'pt'): RuneLine[] {
+  return [...new Set(socketed)].flatMap((s) => {
+    const count = socketed.filter((x) => x === s).length;
+    const text = boosted((lang === 'pt' && s.pt) || s.en, factor);
+    const line = { name: s.name.en, count: 1, text };
+    if (count === 1) return [line];
+    if (!s.en.split('\n').every(addsUp) || numbersIn(text).length !== numbersIn(s.en).length) return Array.from({ length: count }, () => line);
+    return [{ ...line, count, text: text.replace(NUMBER, (n) => String(Math.round(Number(n) * count * 100) / 100)) }];
+  });
+}
 
 type Sums = Map<string, number[]>;
 

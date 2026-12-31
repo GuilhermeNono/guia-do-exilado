@@ -1,6 +1,6 @@
 // Defences and weapon numbers of the card: the base with the local modifiers, augments and quality (the formulas of Path of Building). Pure.
-import { modText } from './craft-engine';
-import { augmentFactor, boosted } from './craft-runes';
+import { shownMod } from './craft-quality';
+import { type RuneLine, augmentFactor, boosted, runeLines } from './craft-runes';
 import type { CraftItem } from './craft-types';
 
 const N = String.raw`(\d+(?:\.\d+)?)`;
@@ -13,8 +13,13 @@ export function rolledImplicits(it: CraftItem, lines: readonly string[]): string
   return lines.map(roll);
 }
 
+const ownLines = (it: CraftItem): string[] =>
+  [...rolledImplicits(it, it.base.implicit), ...(it.enchants ?? []).map((m) => shownMod(it, m, 'en')), ...it.mods.filter((m) => !m.unrevealed && !m.mark).map((m) => shownMod(it, m, 'en'))].flatMap((t) => t.split('\n'));
+
+export const itemRuneLines = (it: CraftItem, lang: 'en' | 'pt'): RuneLine[] => runeLines(it.socketed, augmentFactor(ownLines(it)), lang);
+
 function localLines(it: CraftItem): string[] {
-  const own = [...rolledImplicits(it, it.base.implicit), ...(it.enchants ?? []).map((m) => modText(m, 'en')), ...it.mods.filter((m) => !m.unrevealed && !m.mark).map((m) => modText(m, 'en'))].flatMap((t) => t.split('\n'));
+  const own = ownLines(it);
   const factor = augmentFactor(own);
   return [...own, ...it.socketed.flatMap((s) => s.en.split('\n').map((l) => boosted(l, factor)))];
 }

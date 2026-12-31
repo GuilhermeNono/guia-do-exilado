@@ -107,7 +107,8 @@
   &.locked {
     cursor: default;
     img,
-    app-icon {
+    app-icon,
+    app-item-sockets {
       opacity: 0.35;
       filter: grayscale(0.7);
     }

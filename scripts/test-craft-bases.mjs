@@ -21,6 +21,7 @@ installTsHarness({
     '../background/icons.service': { IconsService },
     '../i18n/i18n': { I18n, TPipe: class {} },
     '../my-character/character.service': { CharacterService },
+    '@angular/common': { NgTemplateOutlet: class {} },
     '../ui/icon.component': { IconComponent: class {} },
     '../ui/select.component': { SelectComponent: class {} },
   },
@@ -43,7 +44,8 @@ const index = cd.index();
 const classes = new Map(await Promise.all(index.classes.map(async (c) => [c.slug, await cd.loadClass(c.slug)])));
 const { CraftState } = await import(web + 'craft.state.ts');
 const { CraftSetupComponent } = await import(web + 'craft-setup.component.ts');
-const { defaultSockets, isNarrow, poolGroups } = await import(web + 'craft-engine.ts');
+const { isOneWide } = await import('../renderer/src/web/ui/socket-art.ts');
+const { defaultSockets, poolGroups } = await import(web + 'craft-engine.ts');
 const state = new CraftState();
 provide(CraftState, state);
 const setup = new CraftSetupComponent();
@@ -78,6 +80,31 @@ for (lang of ['en', 'pt'])
     same([wrong, new Set(labels.values()).size], [0, new Set(data.bases.map(bodyOf)).size], `${slug} (${lang}): toda base diferente tem o seu rótulo e pode ser escolhida`);
   }
 lang = 'en';
+
+// ---------- The quality field ----------
+{
+  const type = (value) => {
+    const field = { value: String(value) };
+    setup.setQuality(field);
+    return [field.value, state.item().quality];
+  };
+  await state.pickClass('Bows');
+  same([type(99), type(-3), type(12)], [['20', { value: 20 }], ['0', undefined], ['12', { value: 12 }]], 'qualidade digitada fica entre 0 e o máximo');
+  const steps = state.history().length;
+  type(12);
+  same(state.history().length, steps, 'a mesma qualidade não vira outro passo');
+  state.undo();
+  state.undo();
+  same([state.item().quality, state.history().map((h) => h.label)], [{ value: 20 }, ['quality']], 'desfazer volta a qualidade');
+  await state.pickClass('Rings');
+  same(setup.kindOptions().length, 14, 'anel: nenhuma e os 13 tipos');
+  setup.setKind('life');
+  same([type(8), (setup.setKind('fire'), state.item().quality)], [['8', { kind: 'life', value: 8 }], { kind: 'fire', value: 8 }], 'anel: tipo novo começa no máximo, trocar de tipo mantém o número');
+  setup.setKind('');
+  same(state.item().quality, undefined, 'anel: Nenhuma tira a qualidade');
+  await state.pickClass('Belts');
+  same(setup.qualityUse(), '', 'cinto não tem qualidade');
+}
 
 // ---------- A copied item ----------
 const REQ = /\d+ (?:Str|Dex|Int)/g;
@@ -163,17 +190,14 @@ same([picked()[0], state.item().mods.length, state.toast()?.text], ['Grasping Ma
   state.loadClass = load;
 }
 
-// Sockets go one under the other only where the picture of the game is one square wide.
-const widthOf = (file) => {
-  const b = fs.readFileSync(path.join(ROOT, 'renderer/public', file));
-  const kind = b.toString('latin1', 12, 16);
-  return kind === 'VP8X' ? b.readUIntLE(24, 3) + 1 : kind === 'VP8L' ? (b.readUInt32LE(21) & 0x3fff) + 1 : b.readUInt16LE(26) & 0x3fff;
-};
-for (const [slug, d] of classes) {
-  if (!defaultSockets(d)) continue;
-  const slim = d.bases.filter((b) => b.img && widthOf(b.img) < 120).length > d.bases.length / 2;
-  same(isNarrow(d), slim, `${slug}: sockets ${slim ? 'um em cima do outro' : 'lado a lado'}`);
+// Sockets go one under the other only on what takes one square of width in the inventory (the size is the game's, not the picture's).
+for (const [slug, wide] of [['Wands', false], ['Staves', false], ['Spears', false], ['Daggers', false], ['Quarterstaves', true], ['Bows', true], ['Two_Hand_Swords', true], ['Helmets_int', true]]) {
+  const d = classes.get(slug);
+  const base = d.bases[0].name;
+  same(isOneWide(base), !wide, `${slug}: ${base} ocupa ${wide ? 'dois quadrados' : 'um quadrado'} de largura`);
 }
+same([isOneWide('Heavy Obsidian Dagger of Skill'), isOneWide('Heavy Crude Bow of Skill'), isOneWide('')], [true, false, false], 'item mágico: a base vem no meio do nome');
+same(isOneWide('Runic Fork'), false, 'a varinha larga do jogo tem os encaixes lado a lado');
 
 // Leaving the tab makes a new CraftState: the options of a hidden modifier stay the ones already rolled, and so does the used Abyssal Echoes.
 const hidden = state.item();

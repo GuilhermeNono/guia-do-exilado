@@ -1,68 +1,53 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { IconsService } from '../background/icons.service';
-import { socketsOf } from '../builds/follow/follow-doll-layout';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { RuneSocketComponent } from './rune-socket.component';
+import { isOneWide } from './socket-art';
 
-// Sockets over the art of an item, like the game inventory (My character, Craft picker and Upgrader).
+// Sockets over the art of an item, where the game inventory puts them.
 @Component({
   selector: 'app-item-sockets',
+  imports: [RuneSocketComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @for (s of sockets(); track $index) {
-      <span class="sock" [class.full]="s.name" [attr.data-rune]="s.name || null">
-        @if (s.icon) {
-          <img [src]="s.icon" alt="" />
+    @if (sockets()?.length) {
+      <div [class.column]="column()">
+        @for (name of sockets(); track $index) {
+          <app-rune-socket [name]="name" />
         }
-      </span>
+      </div>
     }
   `,
-  host: { '[class.two]': 'sockets().length > 3', '[hidden]': '!sockets().length' },
   styles: `
     :host {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      container-type: inline-size;
       pointer-events: none;
     }
-    :host([hidden]) {
-      display: none;
-    }
-    :host(.two) {
+    // One inventory square: the slots of items with sockets are two wide.
+    div {
+      --square: var(--socket-square, 50cqi);
       display: grid;
-      grid-template-columns: auto auto;
+      grid-template-columns: repeat(2, var(--square));
+      grid-auto-rows: var(--square);
+      place-items: center;
     }
-    .sock {
-      position: relative;
-      width: calc(var(--cell, 52px) * 0.46);
-      height: calc(var(--cell, 52px) * 0.46);
-      border: 1px solid #6b5f50;
-      border-radius: 50%;
-      background: rgba(8, 7, 6, 0.75);
+    .column {
+      grid-template-columns: var(--square);
     }
-    .full {
-      border-color: var(--copper-2);
+    // The game fills the second row from the right.
+    div:not(.column) > :nth-child(3) {
+      grid-area: 2 / 2;
     }
-    img {
-      position: absolute;
-      inset: 4%;
-      width: 92%;
-      height: 92%;
-      object-fit: contain;
+    app-rune-socket {
+      width: 80%;
     }
   `,
 })
 export class ItemSocketsComponent {
-  private readonly icons = inject(IconsService);
-  // Text of the item in Path of Building.
-  readonly raw = input<string | undefined>();
-
-  // Some tiers have no picture of their own: the plain rune stands in.
-  protected readonly sockets = computed(() =>
-    socketsOf(this.raw()).map((name) => ({ name, icon: name && (this.icons.get(name) || this.icons.get(name.replace(/^(Lesser|Greater|Perfect) /, ''))) })),
-  );
-
-  constructor() {
-    void this.icons.load();
-  }
+  // English name of what is in each one, '' when empty.
+  readonly sockets = input<readonly string[] | undefined>([]);
+  readonly base = input('');
+  protected readonly column = computed(() => this.sockets()?.length === 1 || isOneWide(this.base()));
 }

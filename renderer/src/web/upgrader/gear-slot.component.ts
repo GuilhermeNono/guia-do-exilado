@@ -22,7 +22,7 @@ import { UpgraderGearService } from './upgrader-gear.service';
     } @else {
       <app-icon [name]="gear.icon(slot())" [size]="22" [stroke]="1.4" />
     }
-    <app-item-sockets [raw]="slot().item?.raw" />
+    <app-item-sockets [sockets]="slot().item?.sockets" [base]="slot().item?.base ?? ''" />
   `,
   styles: `
     :host {

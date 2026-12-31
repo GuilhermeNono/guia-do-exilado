@@ -215,12 +215,73 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   console.log('ok (itens do personagem que entram no Craft)');
 }
 
-// Sockets drawn on the items of the inventory.
+// Sockets over the picture of a copied item (its runes only show their effects) and of a trade listing.
 {
-  const { socketsOf } = await import('../renderer/src/web/builds/follow/follow-doll-layout.ts');
-  assert.deepEqual(socketsOf('Rarity: RARE\nSockets: S S S\nRune: Perfect Iron Rune\nRune: None'), ['Perfect Iron Rune', '', '']);
-  assert.deepEqual([socketsOf('Rarity: RARE\nItem Level: 80'), socketsOf(undefined)], [[], []]);
-  console.log('ok (soquetes do inventário)');
+  const { socketNames } = await import('../renderer/src/web/price-check/item-editor/empty-sockets.ts');
+  const { toTip } = await import('../renderer/src/web/price-check/trade/price-tip.ts');
+  const augments = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/augments.json'), 'utf8'));
+  const copied = (name) => socketNames(parseItem(fs.readFileSync(path.join(root, 'scripts/fixtures/items', name), 'utf8')), augments);
+  assert.deepEqual(copied('behemoth-suit-rune-res.txt'), ['Greater Glacial Rune', 'Greater Glacial Rune']);
+  assert.deepEqual(copied('breach-ring.txt'), []);
+  // One rune with its effect doubled is still one rune.
+  const doubled = parseItem(fs.readFileSync(path.join(root, 'scripts/fixtures/items/behemoth-suit-rune-res.txt'), 'utf8').replace('Gain 1 Tailwind when you enter Stealth', '100% increased effect of Socketed Augment Items'));
+  assert.deepEqual(socketNames(doubled, augments), ['Greater Glacial Rune', '']);
+  const listing = { typeLine: 'Vile Robe', baseType: 'Vile Robe', sockets: [{}, {}, {}], socketedItems: [{ typeLine: 'Greater Desert Rune', socket: 2 }, { baseType: 'Iron Rune', socket: 0 }] };
+  assert.deepEqual([toTip(listing).sockets, toTip(listing).base, toTip({ typeLine: 'Ruby Ring' }).sockets], [['Iron Rune', '', 'Greater Desert Rune'], 'Vile Robe', undefined]);
+  console.log('ok (soquetes na imagem do item)');
+}
+
+// The Copy button writes what the game would: quality, final numbers, sockets, runes and implicits.
+{
+  const { craftItemText } = await import('../renderer/src/web/craft/craft-text.ts');
+  const parts = (file, cls) => craftItemText(load(file).r.item, cls).split('\n--------\n');
+  const suit = parts('behemoth-suit-rune-res.txt', 'Body Armours');
+  assert.deepEqual(suit.slice(0, 7), ['Item Class: Body Armours\nRarity: Rare\nReckoner Jacket\nReckoner Jacket', 'Quality: +20% (augmented)\nEvasion Rating: 924 (augmented)\nEnergy Shield: 293 (augmented)', 'Requires: Level 61, 58 Dex, 58 Int', 'Sockets: S S ', 'Item Level: 80', '+36% to Cold Resistance (rune)', 'Gain 1 Tailwind when you enter Stealth (implicit)']);
+  assert.match(suit[7], /^\+40 to Evasion Rating\n/);
+
+  // The app reads its own copy back with the same runes and quality.
+  for (const [file, cls] of [['behemoth-suit-rune-res.txt', 'Body Armours'], ['obliterator-bow.txt', 'Bows'], ['snare-trap-cannot-use.txt', 'Traps']]) {
+    const { r } = load(file);
+    const p = parseItem(craftItemText(r.item, cls));
+    const back = importCandidates(p, index.classes).map((slug) => importItem(p, JSON.parse(fs.readFileSync(path.join(dataDir, slug + '.json'), 'utf8')))).find(Boolean);
+    assert.deepEqual([back.item.base.name, back.item.quality, back.item.sockets, back.item.socketed.map((s) => s.name.en)], [r.item.base.name, r.item.quality, r.item.sockets, r.item.socketed.map((s) => s.name.en)], file);
+  }
+  const plain = { ...load('obliterator-bow.txt').r.item, rarity: 'normal', mods: [], socketed: [], quality: undefined };
+  assert.doesNotMatch(craftItemText(plain, 'Bows'), /Quality|\(rune\)|--------\n--------/);
+  assert.equal(craftItemText(plain, 'Bows').split('\n')[3], '--------', 'a normal item has one name line');
+  assert.match(craftItemText({ ...plain, quality: { kind: 'defences', value: 20 } }, 'Bows'), /Quality \(Defence Modifiers\): \+20% \(augmented\)/);
+  console.log('ok (botão Copiar leva qualidade, encaixes e runas)');
+}
+
+// Every rune, soul core and idol has a picture for the socket, and the card adds up equal ones.
+{
+  const { EMPTY_SOCKET, socketArt } = await import('../renderer/src/web/ui/socket-art.ts');
+  const { runeLines } = await import('../renderer/src/web/craft/craft-runes.ts');
+  const pub = path.join(root, 'renderer/public');
+  const icons = Object.assign({}, ...['icons.json', 'icons-extra.json'].map((f) => { const j = JSON.parse(fs.readFileSync(path.join(pub, 'data', f), 'utf8')); return j.names ?? j; }));
+  const sockets = new Map(index.classes.flatMap((c) => JSON.parse(fs.readFileSync(path.join(dataDir, c.slug + '.json'), 'utf8')).sockets ?? []).map((s) => [s.name.en, s]));
+  assert.ok(fs.existsSync(path.join(pub, EMPTY_SOCKET)));
+  const without = [];
+  for (const name of sockets.keys()) {
+    const art = socketArt(name);
+    if (art) assert.ok(fs.existsSync(path.join(pub, art)), art);
+    else if (!icons[name.toLowerCase()] && !icons[name.replace(/^(Lesser|Greater|Perfect) /, '').toLowerCase()]) without.push(name);
+  }
+  assert.deepEqual(without, [], 'sem desenho no encaixe');
+  assert.deepEqual([socketArt('Perfect Iron Rune'), socketArt('Something Else'), socketArt('constructor')], ['icons/sockets/endgame-rune.webp', '', '']);
+
+  const rune = (en, pt = '', name = 'X') => ({ name: { en: name, pt: '' }, fam: '', en, pt });
+  const lines = (list, factor = 1, lang = 'en') => runeLines(list, factor, lang).map((l) => [l.count, l.text]);
+  const iron = rune('20% increased Physical Damage', 'Dano Físico aumentado em 20%');
+  const fire = rune('Adds 4 to 6 Fire Damage');
+  assert.deepEqual(lines([iron, iron, fire], 1, 'pt'), [[2, 'Dano Físico aumentado em 40%'], [1, 'Adds 4 to 6 Fire Damage']], 'runas iguais somam numa linha');
+  assert.deepEqual(lines([fire, fire]), [[2, 'Adds 8 to 12 Fire Damage']]);
+  const regen = rune('Regenerate 0.35% of maximum Life per second');
+  assert.deepEqual(lines([regen, regen]), [[2, 'Regenerate 0.7% of maximum Life per second']], 'a soma não sobra casa decimal');
+  assert.deepEqual(lines([regen], 1.5), [[1, 'Regenerate 0.52% of maximum Life per second']]);
+  for (const text of ['Convert 100% of Requirements to Strength', '+1 to Deflection Rating per 10 maximum Runic Ward']) assert.deepEqual(lines([rune(text), rune(text)]).map(([n]) => n), [1, 1], text);
+  assert.deepEqual(lines([]), []);
+  console.log('ok (desenho dos encaixes e soma das runas)', sockets.size);
 }
 
 // Card numbers, augments of a copied item and catalyst quality, checked against what the game and Path of Building print.
@@ -263,7 +324,29 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   const p = parseItem(copy);
   const ring = importCandidates(p, index.classes).map((slug) => importItem(p, JSON.parse(fs.readFileSync(path.join(dataDir, slug + '.json'), 'utf8')))).find(Boolean);
   assert.deepEqual(ring.item.quality, { kind: 'defences', value: 20 });
-  console.log('ok (números do cartão, runas do item copiado e catalisador)');
+
+  // Quality: the modifiers of its kind grow on the card and in the copied text; the rolls stay the ones before it.
+  const { maxQuality, qualityCap, qualityUse, shownMod } = await import('../renderer/src/web/craft/craft-quality.ts');
+  const { craftItemText } = await import('../renderer/src/web/craft/craft-text.ts');
+  const life = amulet.r.item;
+  assert.deepEqual([life.mods[0].vals, shownMod(life, life.mods[0], 'en'), shownMod(life, life.mods[0], 'pt')], [[30], '+36 to maximum Life', '+36 de vida máxima']);
+  assert.match(craftItemText(life, 'Amulets'), /Quality \(Life Modifiers\): \+20% \(augmented\)[^]*\+36 to maximum Life/);
+  assert.equal(shownMod({ ...life, quality: { kind: 'mana', value: 20 } }, life.mods[0], 'en'), '+30 to maximum Life');
+  // The base implicit grows too, on the card and in the copied text.
+  const { shownImplicits } = await import('../renderer/src/web/craft/craft-quality.ts');
+  const sapphire = (kind) => ({ base: { implicit: ['+(20—30)% to Cold Resistance', 'Grants Skill: Level 11 Herald of Ice'] }, quality: { kind, value: 20 } });
+  assert.deepEqual(shownImplicits(sapphire('cold'), ['+25% de Resistência a Frio', 'x 11']), ['+30% de Resistência a Frio', 'x 11']);
+  assert.deepEqual(shownImplicits(sapphire('fire'), ['+25% de Resistência a Frio']), ['+25% de Resistência a Frio']);
+  // The game copies the rolls before the bonus and says how much each one grows.
+  const copied = importItem(parseItem(copy.replace('of the Titan" (Tier: 1) — Attribute', 'of the Titan" (Tier: 1) — Attribute — 20% Increased').replace('Defence Modifiers', 'Attribute Modifiers')), JSON.parse(fs.readFileSync(path.join(dataDir, 'Rings.json'), 'utf8')));
+  const strength = copied.item.mods.find((m) => /Strength/.test(m.row.en));
+  assert.deepEqual([strength.vals, shownMod(copied.item, strength, 'en')], [[31], '+37 to Strength']);
+  assert.deepEqual([maxQuality(copied.item), maxQuality(life)], [40, 20]);
+  const byClass = (slug) => qualityUse(all.find((d) => d.slug === slug));
+  assert.deepEqual(['Bows', 'Wands', 'Foci', 'Bucklers', 'Boots_dex', 'Rings', 'Amulets', 'Ruby', 'Belts', 'Quivers'].map(byClass), ['plain', 'plain', 'plain', 'plain', 'plain', 'catalyst', 'catalyst', 'catalyst', '', '']);
+  assert.deepEqual([qualityCap({ ...behemoth, corrupted: undefined }, 'plain'), qualityCap({ ...behemoth, corrupted: true }, 'plain'), qualityCap({ ...behemoth, quality: { value: 30 } }, 'plain')], [20, 23, 30]);
+  assert.deepEqual(craftProps({ ...behemoth, quality: undefined }, 'en').filter((p) => /Eva|Shield/.test(p)), ['Evasion Rating: 770', 'Energy Shield: 244']);
+  console.log('ok (números do cartão, runas do item copiado, catalisador e qualidade)');
 }
 
 // Values above the range, corruption enchantments and modifiers from alloys, runes and Liquid Emotions.

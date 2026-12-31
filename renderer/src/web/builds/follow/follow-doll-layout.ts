@@ -22,15 +22,6 @@ export const FLASK_SLOTS: readonly string[] = ['flask1', 'flask2'];
 export const LEFT_SLOTS: readonly string[] = ['weapon', 'helmet', 'body', 'gloves', 'ring1', 'flask1', 'charm1', 'charm3'];
 export const RIGHT_SLOTS: readonly string[] = ['offhand', 'amulet', 'belt', 'boots', 'ring2', 'ring3', 'flask2', 'charm2'];
 
-// Sockets of an item in Path of Building's text: the name of what is in each one, '' when empty. Only the pasted character has that text.
-export function socketsOf(raw: string | undefined): string[] {
-  if (!raw) return [];
-  const lines = raw.split('\n').map((l) => l.trim());
-  const count = lines.find((l) => l.startsWith('Sockets: '))?.slice(9).split(/\s+/).filter(Boolean).length ?? 0;
-  const runes = lines.filter((l) => l.startsWith('Rune: ')).map((l) => (l === 'Rune: None' ? '' : l.slice(6)));
-  return Array.from({ length: count }, (_, i) => runes[i] ?? '');
-}
-
 // Mobalytics items without a name of their own come named after the base, which follows the game language.
 export function itemLabel(it: FollowItem, gameName: (en: string, kind: 'uniques' | 'bases') => string): string {
   if (it.name) return gameName(it.name, it.rarity === 'unique' ? 'uniques' : 'bases');

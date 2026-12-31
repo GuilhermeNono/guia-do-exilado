@@ -270,6 +270,8 @@ class TradeClient {
       if (blocked && !signed && ggg)
         throw new TradeError(tr('O site de trade pediu uma verificação. Abra a verificação, passe por ela e tente de novo.', 'The trade site asked for a check. Open the check, pass it and try again.'), { status: 403, blocked, code: 'blocked' });
       if (ggg && res.status >= 500 && !json?.error?.message) throw siteDown({ status: res.status });
+      // The site's own text for this is a bare "Unauthorized".
+      if (ggg && res.status === 401) throw new TradeError(tr('O site de trade pediu login. Entre na sua conta em Configurações → Preço.', 'The trade site asked you to sign in. Sign in to your account in Settings → Price check.'), { status: 401, authExpired });
       const msg = json?.error?.message || (res.status === 403 ? tr('O site de trade recusou o acesso (403).', 'The trade site refused access (403).') : tr(`Resposta inesperada do site (${res.status}).`, `Unexpected response from the site (${res.status}).`));
       throw new TradeError(msg, { status: res.status, authExpired, blocked });
     }

@@ -1671,7 +1671,7 @@ export const PT_BR: Record<string, string> = {
   'set.price.enable': 'Ativar checagem de preço',
   'set.price.enable.d': 'Passe o mouse sobre um item no jogo e utilize o atalho configurado.',
   'set.price.login': 'Conta do site de trade',
-  'set.price.login.d': 'Opcional. Entre na sua conta no site oficial, numa janela do app, para pesquisar como no site logado. O app não vê sua senha.',
+  'set.price.login.d': 'Opcional. Entre na sua conta no site oficial, numa janela do app. Os anúncios de moedas e itens empilháveis só aparecem com o login. O app não vê sua senha.',
   'set.price.login.waiting': 'Faça o login na janela que abriu. Ela fecha sozinha quando terminar.',
   'set.price.login.on': 'Conectado',
   'set.price.login.onAs': 'Conectado como {name}',

@@ -1677,7 +1677,7 @@ export const EN: Record<string, string> = {
   'set.price.enable': 'Enable price check',
   'set.price.enable.d': 'Hover an item in game and use the hotkey you set.',
   'set.price.login': 'Trade site account',
-  'set.price.login.d': 'Optional. Sign in to your account on the official site, in a window of the app, to search as you would signed in on the site. The app never sees your password.',
+  'set.price.login.d': 'Optional. Sign in to your account on the official site, in a window of the app. Listings for currency and stackable items only show when signed in. The app never sees your password.',
   'set.price.login.waiting': 'Sign in on the window that opened. It closes by itself when you are done.',
   'set.price.login.on': 'Signed in',
   'set.price.login.onAs': 'Signed in as {name}',

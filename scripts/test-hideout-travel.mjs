@@ -19,6 +19,24 @@ function fakeClient(loggedIn = true) {
   return c;
 }
 
+// The site's bare "Unauthorized" becomes the app's own text, on a dead login and signed out alike.
+{
+  const auth = require('../main/src/trade/trade-auth.cjs');
+  const check = require('../main/src/trade/trade-check-window.cjs');
+  const asked = [];
+  const site = (who) => ({ getUserAgent: () => 'ua', fetch: async () => (asked.push(who), new Response(JSON.stringify({ error: { code: 8, message: 'Unauthorized' } }), { status: 401 })) });
+  let dropped = 0;
+  Object.assign(auth, { authSession: () => site('conta'), markExpired: () => dropped++ });
+  Object.assign(check, { siteSession: () => site('sem conta'), siteUserAgent: () => 'ua' });
+  const c = Object.create(TradeClient.prototype);
+  Object.assign(c, { log: () => {}, hostBlockedUntil: new Map(), hasLogin: async () => dropped === 0 });
+  const own = (err) => err.status === 401 && /pediu login|asked you to sign in/.test(err.message);
+  await assert.rejects(() => c.http('https://pathofexile2.com/api/trade/whisper', { method: 'POST' }), (err) => own(err) && err.authExpired, 'login vencido');
+  assert.equal(dropped, 1, 'o login recusado deixa de ser usado');
+  await assert.rejects(() => c.httpOrAnonymous('https://pathofexile2.com/api/trade/exchange/poe2/Standard', { method: 'POST' }), (err) => own(err) && !err.authExpired, 'moedas sem login');
+  assert.deepEqual(asked, ['conta', 'sem conta']);
+}
+
 const TOKEN = 'eyJhbGciOiJIUzI1NiJ9.abc_DEF-123.sig';
 
 {

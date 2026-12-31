@@ -523,6 +523,8 @@ export interface PobTraderSearchResult {
   queryId: string;
   total: number;
   fetchedCount: number;
+  // The site's limit ran out before every page came.
+  partial: boolean;
   league: string;
   fullTradeUrl: string;
   usedAnonymousFallback: boolean;
@@ -1326,7 +1328,7 @@ export interface ExiladoRewardsScanApi {
 export type LiveStatus = 'connecting' | 'live' | 'retrying' | 'paused';
 // time = the hour ended, game = the game closed, login = trade login missing or refused, failed = the site kept closing the connection,
 // saved = read back from disk at start-up (off until the player turns it on).
-export type LivePauseReason = '' | 'time' | 'game' | 'login' | 'failed' | 'saved';
+export type LivePauseReason = '' | 'time' | 'game' | 'login' | 'failed' | 'limit' | 'saved';
 export type LiveCurrency = 'exalted' | 'divine' | 'chaos';
 
 export interface LiveSearchInfo {
@@ -1339,6 +1341,8 @@ export interface LiveSearchInfo {
   reason: LivePauseReason;
   // 0 while paused.
   expiresAt: number;
+  // The site's limit is used up: new listings are lost until then (0 = not waiting).
+  heldUntil: number;
   found: number;
   maxPrice: { amount: number; currency: LiveCurrency; text?: string; image?: string } | null;
 }

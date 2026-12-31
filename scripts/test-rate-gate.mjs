@@ -34,6 +34,7 @@ function fakeClient() {
   const c = Object.create(TradeClient.prototype);
   c.log = () => {};
   c.cache = new Map();
+  c.searching = new Map();
   c.gates = {
     search: new RateGate([{ max: 5, period: 10 }, { max: 15, period: 60 }]),
     fetch: new RateGate([{ max: 12, period: 4 }, { max: 16, period: 12 }]),
@@ -210,6 +211,70 @@ await test('6 h: fechar e abrir o app guarda os horários e o limite', () => {
   fs.writeFileSync(path.join(dir, 'limits.json'), JSON.stringify({ search: { blockedUntil: clock + 9e12, past: ['x', -5, clock + 9e9, null], long: [{ key: 5, max: 'a', period: 1e9 }, null], signed: 'sim' }, exchange: 7 }));
   assert.equal(open().gates.search.waitMs(), 0, 'arquivo estragado não trava a pesquisa');
   fs.rmSync(dir, { recursive: true });
+});
+
+await test('abrir o app de novo ou trocar de login: os limites curtos do site já são conhecidos', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-limites-'));
+  const open = () => {
+    const gates = { search: new RateGate([{ max: 5, period: 10 }]) };
+    return { g: gates.search, limits: new SavedLimits(dir, gates) };
+  };
+  const limit = (text) => new Headers({ 'x-rate-limit-rules': 'Ip', 'x-rate-limit-ip': text });
+  const a = open();
+  a.g.as(false);
+  a.g.sync(limit('30:300:1800,300:21600:3600'));
+  a.g.as(true);
+  a.g.sync(limit('60:300:1800,600:21600:3600'));
+  for (let i = 0; i < 30; i++, clock += 6000) a.g.record();
+  a.limits.flush();
+  const b = open();
+  assert.deepEqual(b.g.rules.map((r) => [r.max, r.hits.length]), [[60, 30], [600, 30]]);
+  assert.equal(b.g.waitMs(), 0, 'com login ainda cabe');
+  b.g.as(false);
+  assert.ok(b.g.waitMs() > 60_000, 'sem login os 30 em 5 min já foram');
+  const file = path.join(dir, 'limits.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const search = (saved.data ?? saved).search;
+  search.known = { in: [{ key: 1 }, null, { key: 'x', max: -1, period: 5 }], out: 'x' };
+  fs.writeFileSync(file, JSON.stringify(saved));
+  assert.deepEqual(open().g.rules.map((r) => r.max), [5, 600], 'arquivo estragado: ficam as regras de fábrica');
+  fs.rmSync(dir, { recursive: true });
+});
+
+await test('reserva: nas janelas longas a busca ao vivo e o baú deixam 20% para o jogador', () => {
+  const g = new RateGate([{ max: 100, period: 300 }, { max: 1000, period: 10_800 }, { max: 6, period: 5 }]);
+  for (let i = 0; i < 800; i++, clock += 10_000) g.record();
+  assert.ok(g.waitMs(1) > 60_000, 'com 800 de 1000 a busca ao vivo espera');
+  assert.equal(g.waitMs(), 0, 'e o price check não');
+});
+
+await test('busca: filtro desligado não faz pesquisar de novo; o ligado faz', async () => {
+  const c = fakeClient();
+  const q = (min, off = 1, extra = {}) => ({ query: { stats: [{ type: 'and', filters: [{ id: 'a', value: { min } }, { id: 'b', value: { min: off }, disabled: true }] }], ...extra } });
+  await c.search('Standard', q(10));
+  await c.search('Standard', q(10, 99));
+  assert.equal(c.calls.length, 1, 'só o desligado mudou');
+  await c.search('Standard', q(11));
+  await c.search('Standard', q(10, 1, { type: 'Ruby' }));
+  await c.search('Hardcore', q(10));
+  assert.equal(c.calls.length, 4);
+});
+
+await test('busca: a mesma pesquisa pedida duas vezes juntas sai uma vez, e a que falhou pode repetir', async () => {
+  const c = fakeClient();
+  await Promise.all([c.search('Standard', { q: 1 }), c.search('Standard', { q: 1 })]);
+  assert.equal(c.calls.length, 1);
+  await Promise.all([c.search('Standard', { q: 3 }, { reserve: 2 }), c.search('Standard', { q: 3 })]);
+  assert.equal(c.calls.length, 3, 'o clique não depende da busca de fundo, que deixa vaga para ele');
+  c.calls.length = 1;
+  const ask = c.httpOrAnonymous;
+  c.httpOrAnonymous = async () => {
+    throw new TradeError('x', { status: 500 });
+  };
+  await assert.rejects(c.search('Standard', { q: 2 }));
+  c.httpOrAnonymous = ask;
+  await c.search('Standard', { q: 2 });
+  assert.equal(c.calls.length, 2);
 });
 
 await test('relógio do PC voltou: a espera não aumenta', () => {

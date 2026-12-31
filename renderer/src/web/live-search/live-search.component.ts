@@ -9,7 +9,7 @@ import { IconComponent } from '../ui/icon.component';
 import { keyLabel } from '../ui/key-label';
 import { GameTextService } from '../price-check/game-text.service';
 import { ItemBoxComponent } from '../price-check/trade/item-box.component';
-import { amountText, clock, playDing } from './live-view';
+import { amountText, clock, heldText, playDing } from './live-view';
 import { liveTip } from './live-tip';
 
 const NOTE_MS = 3000;
@@ -51,6 +51,7 @@ export class LiveSearchComponent {
   protected readonly error = signal('');
   protected readonly note = signal<{ key: string; text: string; bad: boolean } | null>(null);
   protected readonly now = signal(Date.now());
+  protected readonly held = (s: LiveSearchInfo) => heldText(s, this.now());
   protected readonly filter = signal('');
   // Search with its "..." menu open.
   protected readonly menuId = signal('');

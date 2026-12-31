@@ -11,7 +11,7 @@ import { keyLabel } from '../ui/key-label';
 import { OverlayHeroComponent } from '../ui/overlay-hero.component';
 import { ProgressRingComponent } from '../ui/progress-ring.component';
 import { GameTextService } from '../price-check/game-text.service';
-import { amountText, clock, partLeft, playDing, statusKey } from './live-view';
+import { amountText, clock, heldText, partLeft, playDing, statusKey } from './live-view';
 import { liveTip } from './live-tip';
 import { ResizeGripComponent } from '../ui/resize-grip.component';
 
@@ -40,6 +40,7 @@ export class LiveCardComponent implements AfterViewInit, OnDestroy {
   protected readonly pinned = linkedSignal(() => this.cfg.config().live?.pinned === true);
   protected readonly state = signal<LiveCardState | null>(null);
   protected readonly now = signal(Date.now());
+  protected readonly held = (s: LiveSearchInfo) => heldText(s, this.now());
   protected readonly busy = signal('');
   protected readonly note = signal<{ key: string; text: string } | null>(null);
   protected readonly key = computed(() => keyLabel(this.cfg.config().hotkeys.liveSearch));

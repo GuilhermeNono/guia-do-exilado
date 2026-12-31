@@ -28,6 +28,9 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const PRICE_CHECK_MS = 4 * 60 * 1000;
 const PRICE_AGE_MS = 31 * 60 * 1000;
 const PRICE_INTEREST_MS = 20 * 60 * 1000;
+// Filters turned off do not change the answer: without them in the key, a number changed on one of those is not a new search.
+const isOn = (x) => !x?.disabled;
+const searchKey = (query) => JSON.stringify(query, (k, v) => ((k === 'filters' || k === 'stats') && Array.isArray(v) ? v.filter(isOn) : v));
 const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 // A failed load is not asked again on every screen opening.
 const FAIL_TTL_MS = 3 * 60 * 1000;
@@ -91,7 +94,7 @@ class TradeClient {
     this.log = log;
     this.gates = {
       search: new RateGate([{ max: 5, period: 10 }, { max: 15, period: 60 }]),
-      fetch: new RateGate([{ max: 12, period: 4 }, { max: 16, period: 12 }]),
+      fetch: new RateGate([{ max: 6, period: 5 }, { max: 16, period: 12 }]),
       exchange: new RateGate([{ max: 5, period: 15 }, { max: 10, period: 90 }]),
       // Hideout travel: one per click, never queued (a late token is already dead).
       travel: new RateGate([{ max: 1, period: 5 }, { max: 6, period: 60 }]),
@@ -99,6 +102,7 @@ class TradeClient {
       auth: new RateGate([{ max: 3, period: 10 }, { max: 10, period: 60 }]),
     };
     this.cache = new Map();
+    this.searching = new Map();
     // Hideout tokens already used: a cached fetch would bring them back as live buttons.
     this.spentTokens = new Set();
     this.prices = new Map();
@@ -153,11 +157,11 @@ class TradeClient {
   }
 
   // A search whose listing pages would have to wait is refused before it spends a search slot.
-  async precheck(gates) {
+  async precheck(gates, maxWaitMs = MAX_WAIT_MS) {
     const signed = await this.hasLogin();
     for (const name of gates) this.gates[name].as(signed);
     const [held] = gates.map((gate) => ({ gate, ...this.gates[gate].holding() })).sort((a, b) => b.wait - a.wait);
-    if (held.wait < MAX_WAIT_MS) return;
+    if (held.wait < maxWaitMs) return;
     const s = Math.ceil(held.wait / 1000);
     throw new TradeError(limitText(held.rule, s, { gate: held.gate, signed }), { retry: s });
   }
@@ -409,10 +413,21 @@ class TradeClient {
     }
   }
 
+  // Long readings skip the cache both ways, so they never push out the price check entries.
   async search(league, query, opts = {}) {
-    const key = 'search:' + (opts.forceAnonymous ? 'anon:' : '') + league + JSON.stringify(query);
-    const hit = !opts.noCache && this.cached(key, CACHE_TTL_MS);
+    if (opts.noCache) return this.askSearch(league, query, opts);
+    const key = 'search:' + (opts.forceAnonymous ? 'anon:' : '') + league + searchKey(query);
+    // A click must not get the refusal of a background search that leaves room for it.
+    const flying = `${opts.reserve || 0}:${key}`;
+    const hit = this.cached(key, CACHE_TTL_MS) ?? this.searching.get(flying);
     if (hit) return hit;
+    // The same search asked again before the answer waits for the first one.
+    const asked = this.askSearch(league, query, opts).then((out) => this.remember(key, out)).finally(() => this.searching.delete(flying));
+    this.searching.set(flying, asked);
+    return asked;
+  }
+
+  async askSearch(league, query, opts) {
     // Price check only: the upgrade search sets its own longer wait.
     if (opts.maxWaitMs == null) await this.precheck(['search', 'fetch']);
     const j = await this.httpOrAnonymous(`${API}/search/poe2/${encodeURIComponent(league)}`, {
@@ -424,9 +439,7 @@ class TradeClient {
       reserve: opts.reserve || 0,
       signal: opts.signal,
     }, opts.anonRetry !== false);
-    const out = { id: j.id, result: j.result || [], total: j.total || 0, inexact: !!j.inexact };
-    // Long readings skip the cache both ways, so they never push out the price check entries.
-    return opts.noCache ? out : this.remember(key, out);
+    return { id: j.id, result: j.result || [], total: j.total || 0, inexact: !!j.inexact };
   }
 
   async fetchListings(ids, queryId, opts = {}) {
@@ -450,9 +463,9 @@ class TradeClient {
   }
 
   // Live search may send one signed token for a batch of new listings; it dies in seconds, so it is fetched once and never cached.
-  async fetchLiveBatch(token, queryId) {
+  async fetchLiveBatch(token, queryId, signal) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(token) || !/^[A-Za-z0-9_-]+$/.test(String(queryId))) throw new TradeError(tr('Consulta inválida', 'Invalid query'));
-    const j = await this.http(`${API}/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', ...LIVE_LIMITS, requireLogin: true, fresh: true });
+    const j = await this.http(`${API}/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', ...LIVE_LIMITS, signal, requireLogin: true, fresh: true });
     return (j.result || []).filter(Boolean);
   }
 

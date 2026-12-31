@@ -141,6 +141,7 @@ export function demoSearch(): PobTraderSearchResult {
     queryId: 'demo',
     total: 1284,
     fetchedCount: 50,
+    partial: false,
     league: 'Demo',
     fullTradeUrl: 'https://www.pathofexile.com/trade2/search/poe2/Standard',
     usedAnonymousFallback: false,
